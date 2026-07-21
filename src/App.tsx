@@ -1,0 +1,108 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useBookState } from './hooks/useBookState';
+import { LeftPanel } from './components/LeftPanel';
+import { RightPanel } from './components/RightPanel';
+import { findFileByLocation } from './utils/bookTree';
+import { loadThemeFromIndexedDb, saveThemeToIndexedDb } from './utils/bookStorage';
+
+type ThemeName = 'paper' | 'forest' | 'sunset';
+
+function App() {
+  const [theme, setTheme] = useState<ThemeName>('paper');
+  const [isThemeHydrated, setIsThemeHydrated] = useState(false);
+
+  const {
+    books,
+    activeBookIndex,
+    book,
+    imagePreviewUrl,
+    selectedFile,
+    createBook,
+    selectBook,
+    setBookName,
+    setCoverImage,
+    selectFile,
+    updateSelectedFile,
+    addFile,
+    addFolder,
+    renameFolder,
+    deleteSelectedFile,
+    deleteFolder,
+  } = useBookState();
+
+  const selectedFileData = useMemo(
+    () => (selectedFile ? findFileByLocation(book, selectedFile) : null),
+    [book, selectedFile],
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const hydrateTheme = async () => {
+      try {
+        const storedTheme = await loadThemeFromIndexedDb();
+
+        if (storedTheme && !isCancelled) {
+          setTheme(storedTheme);
+        }
+      } catch (error) {
+        console.error('Failed to restore theme from IndexedDB', error);
+      } finally {
+        if (!isCancelled) {
+          setIsThemeHydrated(true);
+        }
+      }
+    };
+
+    hydrateTheme();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (!isThemeHydrated) {
+      return;
+    }
+
+    void saveThemeToIndexedDb(theme).catch((error) => {
+      console.error('Failed to save theme to IndexedDB', error);
+    });
+  }, [theme, isThemeHydrated]);
+
+  return (
+    <div className="app-layout">
+      <LeftPanel
+        theme={theme}
+        books={books}
+        activeBookIndex={activeBookIndex}
+        book={book}
+        imagePreviewUrl={imagePreviewUrl}
+        selectedFile={selectedFile}
+        onThemeChange={setTheme}
+        onCreateBook={createBook}
+        onSelectBook={selectBook}
+        onBookNameChange={setBookName}
+        onCoverChange={setCoverImage}
+        onSelectFile={selectFile}
+        onAddFile={addFile}
+        onAddFolder={addFolder}
+        onRenameFolder={renameFolder}
+        onDeleteFolder={deleteFolder}
+      />
+      <RightPanel
+        file={selectedFileData}
+        onNameChange={(name) => updateSelectedFile({ name })}
+        onContentChange={(content) => updateSelectedFile({ content })}
+        onDeleteFile={deleteSelectedFile}
+      />
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,110 @@
+:root {
+  color-scheme: light;
+
+  /* Colors */
+  --color-bg-app: #f4f6f8;
+  --color-bg-panel: #ffffff;
+  --color-bg-panel-alt: #f8fafc;
+  --color-bg-hover: #eef2f7;
+  --color-bg-active: #e2e8f0;
+  --color-bg-input: #ffffff;
+  --color-bg-button: #2563eb;
+  --color-bg-button-hover: #1d4ed8;
+  --color-bg-button-secondary: #e2e8f0;
+  --color-bg-button-secondary-hover: #cbd5e1;
+  --color-bg-button-danger: #fee2e2;
+  --color-bg-button-danger-hover: #fecaca;
+
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #64748b;
+  --color-text-muted: #94a3b8;
+  --color-text-inverse: #ffffff;
+  --color-text-danger: #b91c1c;
+
+  --color-border: #e2e8f0;
+  --color-border-focus: #2563eb;
+  --color-focus-ring: rgba(37, 99, 235, 0.15);
+  --color-shadow: rgba(15, 23, 42, 0.08);
+
+  /* Typography */
+  --font-family-base: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-family-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-base: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  /* Spacing */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+
+  /* Layout */
+  --panel-left-ratio: 1;
+  --panel-right-ratio: 2.5;
+  --panel-min-width-left: 240px;
+  --panel-border-radius: 8px;
+  --header-height: 56px;
+
+  /* Transitions */
+  --transition-fast: 150ms ease;
+}
+
+:root[data-theme='forest'] {
+  --color-bg-app: #eef3ec;
+  --color-bg-panel: #f8fcf7;
+  --color-bg-panel-alt: #e8f0e6;
+  --color-bg-hover: #dfead8;
+  --color-bg-active: #d0e1c6;
+  --color-bg-input: #ffffff;
+  --color-bg-button: #2f855a;
+  --color-bg-button-hover: #276749;
+  --color-bg-button-secondary: #d6e5d2;
+  --color-bg-button-secondary-hover: #c2d8bd;
+  --color-bg-button-danger: #f7d8d4;
+  --color-bg-button-danger-hover: #f1c6c0;
+
+  --color-text-primary: #163223;
+  --color-text-secondary: #496354;
+  --color-text-muted: #6c8676;
+  --color-text-inverse: #f7fff8;
+  --color-text-danger: #a3292b;
+
+  --color-border: #cadecc;
+  --color-border-focus: #2f855a;
+  --color-focus-ring: rgba(47, 133, 90, 0.2);
+  --color-shadow: rgba(22, 50, 35, 0.1);
+}
+
+:root[data-theme='sunset'] {
+  --color-bg-app: #fff4eb;
+  --color-bg-panel: #ffffff;
+  --color-bg-panel-alt: #fff0e4;
+  --color-bg-hover: #ffe4cf;
+  --color-bg-active: #ffd7bc;
+  --color-bg-input: #ffffff;
+  --color-bg-button: #d94820;
+  --color-bg-button-hover: #b93816;
+  --color-bg-button-secondary: #ffe3d1;
+  --color-bg-button-secondary-hover: #ffd4b9;
+  --color-bg-button-danger: #ffd6d8;
+  --color-bg-button-danger-hover: #ffc2c5;
+
+  --color-text-primary: #3f1f14;
+  --color-text-secondary: #7a4c3d;
+  --color-text-muted: #9b6c5c;
+  --color-text-inverse: #fff8f4;
+  --color-text-danger: #b91c1c;
+
+  --color-border: #f3cdb8;
+  --color-border-focus: #d94820;
+  --color-focus-ring: rgba(217, 72, 32, 0.2);
+  --color-shadow: rgba(63, 31, 20, 0.1);
+}

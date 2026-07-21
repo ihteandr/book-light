@@ -1,0 +1,571 @@
+import JSZip from 'jszip';
+import MarkdownIt from 'markdown-it';
+import type { BookFile, BookFolder, BookStructure } from '../types/book';
+
+const markdown = new MarkdownIt({
+  breaks: true,
+  linkify: true,
+  xhtmlOut: true,
+});
+
+const DEFAULT_STYLESHEET = `@charset "UTF-8";
+@namespace "http://www.w3.org/1999/xhtml";
+@namespace epub "http://www.idpf.org/2007/ops";
+
+body {
+  margin: 0 auto;
+  max-width: 42rem;
+  padding: 2rem 1.5rem 4rem;
+  color: #161616;
+  font-family: Georgia, "Times New Roman", serif;
+  line-height: 1.6;
+}
+
+a {
+  color: #0f5d73;
+  text-decoration: underline;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.2;
+}
+
+h1 {
+  margin-bottom: 2rem;
+}
+
+p,
+ul,
+ol,
+blockquote,
+pre,
+table,
+hr {
+  margin: 0.75em 0;
+}
+
+ul,
+ol {
+  padding-left: 1.5rem;
+}
+
+li + li {
+  margin-top: 0.25em;
+}
+
+blockquote {
+  margin-left: 0;
+  padding-left: 1rem;
+  border-left: 0.2rem solid #d1d5db;
+  color: #4b5563;
+}
+
+code,
+pre {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+
+code {
+  background: #f1f5f9;
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+}
+
+section + section {
+  margin-top: 3rem;
+}
+
+.chapter-content > :first-child {
+  margin-top: 0;
+}
+
+.chapter-content > :last-child {
+  margin-bottom: 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+pre {
+  background: #111827;
+  color: #f8fafc;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+}
+
+pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: 0.75rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+th,
+td {
+  border: 1px solid #d1d5db;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #f8fafc;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid #d1d5db;
+}
+`;
+
+interface EpubAsset {
+  href: string;
+  mediaType: string;
+  data: ArrayBuffer;
+}
+
+type EpubTreeNode = EpubFileNode | EpubFolderNode;
+
+interface EpubFileNode {
+  kind: 'file';
+  id: string;
+  title: string;
+  html: string;
+}
+
+interface EpubFolderNode {
+  kind: 'folder';
+  id: string;
+  title: string;
+  children: EpubTreeNode[];
+}
+
+export function fileToHtmlContent(file: BookFile): string {
+  const body = markdown.render(file.content);
+  return `<div class="chapter-content">${body}</div>`;
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-');
+}
+
+function uniqueId(base: string, used: Set<string>): string {
+  let candidate = slugify(base) || 'section';
+  let index = 1;
+
+  while (used.has(candidate)) {
+    candidate = `${slugify(base) || 'section'}-${index}`;
+    index += 1;
+  }
+
+  used.add(candidate);
+  return candidate;
+}
+
+export interface FlatChapter {
+  id: string;
+  title: string;
+  html: string;
+}
+
+interface EpubManifestItem {
+  id: string;
+  href: string;
+  mediaType: string;
+  properties?: string;
+}
+
+export function flattenBookChapters(book: BookStructure): FlatChapter[] {
+  const tree = buildEpubTree(book);
+  const chapters: FlatChapter[] = [];
+
+  const walkNodes = (nodes: EpubTreeNode[]) => {
+    for (const node of nodes) {
+      if (node.kind === 'file') {
+        chapters.push({
+          id: node.id,
+          title: node.title,
+          html: node.html,
+        });
+        continue;
+      }
+
+      walkNodes(node.children);
+    }
+  };
+
+  walkNodes(tree);
+
+  return chapters;
+}
+
+function buildEpubTree(book: BookStructure): EpubTreeNode[] {
+  const usedIds = new Set<string>();
+
+  const buildFileNode = (file: BookFile): EpubFileNode => ({
+    kind: 'file',
+    id: uniqueId(file.name, usedIds),
+    title: file.name,
+    html: fileToHtmlContent(file),
+  });
+
+  const buildFolderNode = (folder: BookFolder): EpubFolderNode => ({
+    kind: 'folder',
+    id: uniqueId(folder.name, usedIds),
+    title: folder.name,
+    children: [
+      ...folder.files.map((file) => buildFileNode(file)),
+      ...folder.folders.map((nestedFolder) => buildFolderNode(nestedFolder)),
+    ],
+  });
+
+  const rootFileNodes = book.files.map((file) => buildFileNode(file));
+  const rootFolderNodes = book.folders.map((folder) => buildFolderNode(folder));
+
+  return [...rootFileNodes, ...rootFolderNodes];
+}
+
+function countFilesInTree(nodes: EpubTreeNode[]): number {
+  return nodes.reduce((total, node) => {
+    if (node.kind === 'file') {
+      return total + 1;
+    }
+
+    return total + countFilesInTree(node.children);
+  }, 0);
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function buildContainerXml(): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">
+  <rootfiles>
+    <rootfile full-path="EPUB/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>`;
+}
+
+function buildContentNodes(nodes: EpubTreeNode[], headingLevel: number): string {
+  return nodes
+    .map((node) => {
+      const titleTag = `h${Math.min(6, headingLevel)}`;
+
+      if (node.kind === 'file') {
+        return `  <section id="${escapeXml(node.id)}" epub:type="chapter">
+    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
+    ${node.html}
+  </section>`;
+      }
+
+      return `  <section id="${escapeXml(node.id)}" epub:type="division">
+    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
+${buildContentNodes(node.children, headingLevel + 1)}
+  </section>`;
+    })
+    .join('\n');
+}
+
+function buildContentDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
+  const chapterMarkup = buildContentNodes(nodes, 2);
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <title>${escapeXml(bookTitle)}</title>
+    <link rel="stylesheet" type="text/css" href="book.css"/>
+  </head>
+  <body>
+    <section id="book-title" epub:type="bodymatter">
+      <h1>${escapeXml(bookTitle)}</h1>
+    </section>
+${chapterMarkup}
+  </body>
+</html>`;
+}
+
+function buildNavItems(nodes: EpubTreeNode[]): string {
+  return nodes
+    .map((node) => {
+      if (node.kind === 'file') {
+        return `        <li><a href="content.xhtml#${escapeXml(node.id)}">${escapeXml(node.title)}</a></li>`;
+      }
+
+      return `        <li><a href="content.xhtml#${escapeXml(node.id)}">${escapeXml(node.title)}</a>
+          <ol>
+${buildNavItems(node.children)}
+          </ol>
+        </li>`;
+    })
+    .join('\n');
+}
+
+function buildNavDocument(nodes: EpubTreeNode[]): string {
+  const tocItems = buildNavItems(nodes);
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <title>Navigation</title>
+  </head>
+  <body>
+    <nav epub:type="toc" id="toc">
+      <h1>Contents</h1>
+      <ol>
+${tocItems}
+      </ol>
+    </nav>
+  </body>
+</html>`;
+}
+
+function buildTocDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
+  const tocItems = buildNavItems(nodes);
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
+  <head>
+    <meta charset="utf-8"/>
+    <title>${escapeXml(bookTitle)} - Contents</title>
+    <link rel="stylesheet" type="text/css" href="book.css"/>
+  </head>
+  <body>
+    <section id="table-of-contents" epub:type="frontmatter toc">
+      <h1>Contents</h1>
+      <nav epub:type="toc" id="toc-page">
+        <ol>
+${tocItems}
+        </ol>
+      </nav>
+    </section>
+  </body>
+</html>`;
+}
+
+function buildNcxNavPoints(nodes: EpubTreeNode[], counter: { value: number }): string {
+  return nodes
+    .map((node) => {
+      counter.value += 1;
+      const navPointId = `navpoint-${counter.value}`;
+      const childNavPoints = node.kind === 'folder' && node.children.length > 0
+        ? `\n${buildNcxNavPoints(node.children, counter)}\n    `
+        : '';
+
+      return `    <navPoint id="${navPointId}" playOrder="${counter.value}">
+      <navLabel>
+        <text>${escapeXml(node.title)}</text>
+      </navLabel>
+      <content src="content.xhtml#${escapeXml(node.id)}"/>${childNavPoints ? `\n${childNavPoints}` : ''}
+    </navPoint>`;
+    })
+    .join('\n');
+}
+
+function buildNcxDocument(uuid: string, bookTitle: string, nodes: EpubTreeNode[]): string {
+  const navPoints = buildNcxNavPoints(nodes, { value: 0 });
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="en">
+  <head>
+    <meta name="dtb:uid" content="${escapeXml(uuid)}"/>
+  </head>
+  <docTitle>
+    <text>${escapeXml(bookTitle)}</text>
+  </docTitle>
+  <navMap>
+${navPoints}
+  </navMap>
+</ncx>`;
+}
+
+function buildPackageDocument(
+  uuid: string,
+  bookTitle: string,
+  modifiedAt: string,
+  manifestItems: EpubManifestItem[],
+  spineItemRefs: string[],
+): string {
+  const manifest = manifestItems
+    .map((item) => {
+      const properties = item.properties ? ` properties="${item.properties}"` : '';
+      return `    <item id="${item.id}" href="${item.href}" media-type="${item.mediaType}"${properties}/>`;
+    })
+    .join('\n');
+
+  const spine = spineItemRefs
+    .map((idref) => `    <itemref idref="${idref}"/>`)
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id" xml:lang="en">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="book-id">${escapeXml(uuid)}</dc:identifier>
+    <dc:title>${escapeXml(bookTitle)}</dc:title>
+    <dc:language>en</dc:language>
+    <dc:creator>Book Light</dc:creator>
+    <meta property="dcterms:modified">${escapeXml(modifiedAt)}</meta>
+  </metadata>
+  <manifest>
+${manifest}
+  </manifest>
+  <spine toc="ncx">
+${spine}
+  </spine>
+</package>`;
+}
+
+function inferCoverExtension(blob: Blob): string {
+  const mediaType = blob.type.toLowerCase();
+
+  if (mediaType === 'image/jpeg') {
+    return 'jpg';
+  }
+
+  if (mediaType === 'image/svg+xml') {
+    return 'svg';
+  }
+
+  const subtype = mediaType.split('/')[1];
+  return subtype || 'png';
+}
+
+async function buildCoverAsset(image: Blob): Promise<EpubAsset> {
+  const extension = inferCoverExtension(image);
+  const href = `cover.${extension}`;
+
+  return {
+    href,
+    mediaType: image.type || 'image/png',
+    data: await image.arrayBuffer(),
+  };
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, 0);
+}
+
+export async function generateEpub(book: BookStructure): Promise<void> {
+  const tree = buildEpubTree(book);
+
+  if (countFilesInTree(tree) === 0) {
+    throw new Error('Add at least one file before generating an EPUB.');
+  }
+
+  if (!book.bookName.trim()) {
+    throw new Error('Enter a book name before generating an EPUB.');
+  }
+
+  const bookTitle = book.bookName.trim();
+  const uuid = `urn:uuid:${crypto.randomUUID()}`;
+  const modifiedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const zip = new JSZip();
+  const coverAsset = book.image ? await buildCoverAsset(book.image) : null;
+  const manifestItems: EpubManifestItem[] = [
+    {
+      id: 'toc-page',
+      href: 'toc.xhtml',
+      mediaType: 'application/xhtml+xml',
+    },
+    {
+      id: 'content',
+      href: 'content.xhtml',
+      mediaType: 'application/xhtml+xml',
+    },
+    {
+      id: 'nav',
+      href: 'nav.xhtml',
+      mediaType: 'application/xhtml+xml',
+      properties: 'nav',
+    },
+    {
+      id: 'ncx',
+      href: 'toc.ncx',
+      mediaType: 'application/x-dtbncx+xml',
+    },
+    {
+      id: 'css',
+      href: 'book.css',
+      mediaType: 'text/css',
+    },
+  ];
+
+  if (coverAsset) {
+    manifestItems.push({
+      id: 'cover',
+      href: coverAsset.href,
+      mediaType: coverAsset.mediaType,
+      properties: 'cover-image',
+    });
+  }
+
+  zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+  zip.folder('META-INF')?.file('container.xml', buildContainerXml());
+
+  const epubFolder = zip.folder('EPUB');
+
+  if (!epubFolder) {
+    throw new Error('Failed to create EPUB archive structure.');
+  }
+
+  epubFolder.file(
+    'content.opf',
+    buildPackageDocument(uuid, bookTitle, modifiedAt, manifestItems, ['toc-page', 'content']),
+  );
+  epubFolder.file('toc.xhtml', buildTocDocument(bookTitle, tree));
+  epubFolder.file('content.xhtml', buildContentDocument(bookTitle, tree));
+  epubFolder.file('nav.xhtml', buildNavDocument(tree));
+  epubFolder.file('toc.ncx', buildNcxDocument(uuid, bookTitle, tree));
+  epubFolder.file('book.css', DEFAULT_STYLESHEET);
+
+  if (coverAsset) {
+    epubFolder.file(coverAsset.href, coverAsset.data);
+  }
+
+  const blob = await zip.generateAsync({
+    type: 'blob',
+    mimeType: 'application/epub+zip',
+    compression: 'DEFLATE',
+  });
+
+  downloadBlob(blob, `${slugify(bookTitle) || 'book'}.epub`);
+}
