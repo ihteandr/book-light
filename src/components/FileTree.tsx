@@ -1,5 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { BookFile, BookFolder, FileLocation } from '../types/book';
+
+type TreeNodeKind = 'file' | 'folder';
+
+interface DragItem {
+  nodeKind: TreeNodeKind;
+  id: string;
+  parentFolderId?: string;
+}
+
+type TreeEntry =
+  | {
+      kind: 'file';
+      file: BookFile;
+    }
+  | {
+      kind: 'folder';
+      folder: BookFolder;
+    };
 
 interface FileTreeProps {
   folders: BookFolder[];
@@ -9,16 +27,30 @@ interface FileTreeProps {
   onAddFile: (folderId?: string) => void;
   onAddFolder: (parentFolderId?: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
+  onReorderRootItems: (fromItemId: string, toItemId: string) => void;
+  onReorderFolderItems: (
+    folderId: string,
+    fromItemId: string,
+    toItemId: string,
+  ) => void;
   onDeleteFolder: (folderId: string) => void;
 }
 
 interface FolderNodeProps {
   folder: BookFolder;
+  parentFolderId?: string;
   selectedFile: FileLocation | null;
   onSelectFile: (location: FileLocation) => void;
   onAddFile: (folderId: string) => void;
   onAddFolder: (parentFolderId: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
+  onDragStartItem: (event: DragEvent<HTMLElement>, item: DragItem) => void;
+  onDragOverItem: (event: DragEvent<HTMLElement>, target: DragItem) => void;
+  onDragLeaveItem: (target: DragItem) => void;
+  onDropOnItem: (event: DragEvent<HTMLElement>, target: DragItem) => void;
+  onDragEnd: () => void;
+  isDraggingItem: (item: DragItem) => boolean;
+  isDragOverItem: (item: DragItem) => boolean;
   onDeleteFolder: (folderId: string) => void;
 }
 
@@ -42,13 +74,42 @@ function closeFolderActionsMenu(target: EventTarget | null): void {
   target.closest('details')?.removeAttribute('open');
 }
 
+function getDragItemKey(item: DragItem): string {
+  return `${item.nodeKind}:${item.parentFolderId ?? 'root'}:${item.id}`;
+}
+
+function isSameDragScope(a: DragItem, b: DragItem): boolean {
+  return a.parentFolderId === b.parentFolderId;
+}
+
+function getOrderedEntries(files: BookFile[], folders: BookFolder[]): TreeEntry[] {
+  const entries: TreeEntry[] = [
+    ...files.map((file) => ({ kind: 'file' as const, file })),
+    ...folders.map((folder) => ({ kind: 'folder' as const, folder })),
+  ];
+
+  return entries.sort((a, b) => {
+    const aOrder = a.kind === 'file' ? a.file.order : a.folder.order;
+    const bOrder = b.kind === 'file' ? b.file.order : b.folder.order;
+    return aOrder - bOrder;
+  });
+}
+
 function FolderNode({
   folder,
+  parentFolderId,
   selectedFile,
   onSelectFile,
   onAddFile,
   onAddFolder,
   onRenameFolder,
+  onDragStartItem,
+  onDragOverItem,
+  onDragLeaveItem,
+  onDropOnItem,
+  onDragEnd,
+  isDraggingItem,
+  isDragOverItem,
   onDeleteFolder,
 }: FolderNodeProps) {
   const [isEditingName, setIsEditingName] = useState(false);
@@ -86,9 +147,28 @@ function FolderNode({
     setIsEditingName(false);
   };
 
+  const folderDragItem: DragItem = parentFolderId
+    ? {
+        nodeKind: 'folder',
+        parentFolderId,
+        id: folder.id,
+      }
+    : {
+        nodeKind: 'folder',
+        id: folder.id,
+      };
+
   return (
     <li className="tree-item">
-      <div className="tree-item-row is-folder">
+      <div
+        className={`tree-item-row is-folder ${isDraggingItem(folderDragItem) ? 'is-dragging' : ''} ${isDragOverItem(folderDragItem) ? 'is-drag-over' : ''}`}
+        draggable={!isEditingName}
+        onDragStart={(event) => onDragStartItem(event, folderDragItem)}
+        onDragOver={(event) => onDragOverItem(event, folderDragItem)}
+        onDragLeave={() => onDragLeaveItem(folderDragItem)}
+        onDrop={(event) => onDropOnItem(event, folderDragItem)}
+        onDragEnd={onDragEnd}
+      >
         <span className="tree-item-icon">📁</span>
         {isEditingName ? (
           <input
@@ -185,30 +265,46 @@ function FolderNode({
       </div>
 
       <ul className="tree-item-children">
-        {folder.folders.map((nestedFolder) => (
-          <FolderNode
-            key={nestedFolder.id}
-            folder={nestedFolder}
-            selectedFile={selectedFile}
-            onSelectFile={onSelectFile}
-            onAddFile={onAddFile}
-            onAddFolder={onAddFolder}
-            onRenameFolder={onRenameFolder}
-            onDeleteFolder={onDeleteFolder}
-          />
-        ))}
+        {getOrderedEntries(folder.files, folder.folders).map((entry) => {
+          if (entry.kind === 'folder') {
+            return (
+              <FolderNode
+                key={entry.folder.id}
+                folder={entry.folder}
+                parentFolderId={folder.id}
+                selectedFile={selectedFile}
+                onSelectFile={onSelectFile}
+                onAddFile={onAddFile}
+                onAddFolder={onAddFolder}
+                onRenameFolder={onRenameFolder}
+                onDragStartItem={onDragStartItem}
+                onDragOverItem={onDragOverItem}
+                onDragLeaveItem={onDragLeaveItem}
+                onDropOnItem={onDropOnItem}
+                onDragEnd={onDragEnd}
+                isDraggingItem={isDraggingItem}
+                isDragOverItem={isDragOverItem}
+                onDeleteFolder={onDeleteFolder}
+              />
+            );
+          }
 
-        {folder.files.map((file) => {
           const location: FileLocation = {
             scope: 'folder',
             folderId: folder.id,
-            fileId: file.id,
+            fileId: entry.file.id,
+          };
+
+          const fileDragItem: DragItem = {
+            nodeKind: 'file',
+            parentFolderId: folder.id,
+            id: entry.file.id,
           };
 
           return (
-            <li key={file.id} className="tree-item">
+            <li key={entry.file.id} className="tree-item">
               <div
-                className={`tree-item-row ${isSameLocation(selectedFile, location) ? 'is-selected' : ''}`}
+                className={`tree-item-row ${isSameLocation(selectedFile, location) ? 'is-selected' : ''} ${isDraggingItem(fileDragItem) ? 'is-dragging' : ''} ${isDragOverItem(fileDragItem) ? 'is-drag-over' : ''}`}
                 onClick={() => onSelectFile(location)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
@@ -216,12 +312,18 @@ function FolderNode({
                     onSelectFile(location);
                   }
                 }}
+                draggable
+                onDragStart={(event) => onDragStartItem(event, fileDragItem)}
+                onDragOver={(event) => onDragOverItem(event, fileDragItem)}
+                onDragLeave={() => onDragLeaveItem(fileDragItem)}
+                onDrop={(event) => onDropOnItem(event, fileDragItem)}
+                onDragEnd={onDragEnd}
                 role="button"
                 tabIndex={0}
               >
                 <span className="tree-item-icon">📄</span>
-                <span className="tree-item-label">{file.name}</span>
-                <span className="file-type-badge">{file.type}</span>
+                <span className="tree-item-label">{entry.file.name}</span>
+                <span className="file-type-badge">{entry.file.type}</span>
               </div>
             </li>
           );
@@ -239,55 +341,146 @@ export function FileTree({
   onAddFile,
   onAddFolder,
   onRenameFolder,
+  onReorderRootItems,
+  onReorderFolderItems,
   onDeleteFolder,
 }: FileTreeProps) {
-  const rootFileItems = rootFiles.map((file) => {
-    const location: FileLocation = {
-      scope: 'root',
-      fileId: file.id,
-    };
+  const [dragItem, setDragItem] = useState<DragItem | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
 
-    return (
-      <li key={file.id} className="tree-item">
-        <div
-          className={`tree-item-row ${isSameLocation(selectedFile, location) ? 'is-selected' : ''}`}
-          onClick={() => onSelectFile(location)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
-              onSelectFile(location);
-            }
-          }}
-          role="button"
-          tabIndex={0}
-        >
-          <span className="tree-item-icon">📄</span>
-          <span className="tree-item-label">{file.name}</span>
-          <span className="file-type-badge">{file.type}</span>
-        </div>
-      </li>
-    );
-  });
+  const isDropAllowed = (target: DragItem): boolean => {
+    if (!dragItem) {
+      return false;
+    }
 
-  const rootFolderItems = folders.map((folder) => (
-    <FolderNode
-      key={folder.id}
-      folder={folder}
-      selectedFile={selectedFile}
-      onSelectFile={onSelectFile}
-      onAddFile={onAddFile}
-      onAddFolder={onAddFolder}
-      onRenameFolder={onRenameFolder}
-      onDeleteFolder={onDeleteFolder}
-    />
-  ));
+    if (!isSameDragScope(dragItem, target)) {
+      return false;
+    }
+
+    return dragItem.id !== target.id;
+  };
+
+  const clearDragState = () => {
+    setDragItem(null);
+    setDragOverKey(null);
+  };
+
+  const handleDragStartItem = (event: DragEvent<HTMLElement>, item: DragItem) => {
+    event.stopPropagation();
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', item.id);
+    setDragItem(item);
+  };
+
+  const handleDragOverItem = (
+    event: DragEvent<HTMLElement>,
+    target: DragItem,
+  ) => {
+    if (!isDropAllowed(target)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverKey(getDragItemKey(target));
+  };
+
+  const handleDragLeaveItem = (target: DragItem) => {
+    if (dragOverKey === getDragItemKey(target)) {
+      setDragOverKey(null);
+    }
+  };
+
+  const handleDropOnItem = (event: DragEvent<HTMLElement>, target: DragItem) => {
+    event.preventDefault();
+
+    if (!dragItem || !isDropAllowed(target)) {
+      clearDragState();
+      return;
+    }
+
+    if (target.parentFolderId) {
+      onReorderFolderItems(target.parentFolderId, dragItem.id, target.id);
+    } else {
+      onReorderRootItems(dragItem.id, target.id);
+    }
+
+    clearDragState();
+  };
+
+  const isDraggingItem = (item: DragItem): boolean => {
+    return dragItem ? getDragItemKey(dragItem) === getDragItemKey(item) : false;
+  };
+
+  const isDragOverItem = (item: DragItem): boolean => {
+    return dragOverKey === getDragItemKey(item);
+  };
+
+  const rootEntries = getOrderedEntries(rootFiles, folders);
 
   return (
     <div className="file-tree">
       {(folders.length > 0 || rootFiles.length > 0) && (
         <ul>
-          {rootFileItems}
-          {rootFolderItems}
+          {rootEntries.map((entry) => {
+            if (entry.kind === 'folder') {
+              return (
+                <FolderNode
+                  key={entry.folder.id}
+                  folder={entry.folder}
+                  selectedFile={selectedFile}
+                  onSelectFile={onSelectFile}
+                  onAddFile={onAddFile}
+                  onAddFolder={onAddFolder}
+                  onRenameFolder={onRenameFolder}
+                  onDragStartItem={handleDragStartItem}
+                  onDragOverItem={handleDragOverItem}
+                  onDragLeaveItem={handleDragLeaveItem}
+                  onDropOnItem={handleDropOnItem}
+                  onDragEnd={clearDragState}
+                  isDraggingItem={isDraggingItem}
+                  isDragOverItem={isDragOverItem}
+                  onDeleteFolder={onDeleteFolder}
+                />
+              );
+            }
+
+            const location: FileLocation = {
+              scope: 'root',
+              fileId: entry.file.id,
+            };
+            const fileDragItem: DragItem = {
+              nodeKind: 'file',
+              id: entry.file.id,
+            };
+
+            return (
+              <li key={entry.file.id} className="tree-item">
+                <div
+                  className={`tree-item-row ${isSameLocation(selectedFile, location) ? 'is-selected' : ''} ${isDraggingItem(fileDragItem) ? 'is-dragging' : ''} ${isDragOverItem(fileDragItem) ? 'is-drag-over' : ''}`}
+                  onClick={() => onSelectFile(location)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      onSelectFile(location);
+                    }
+                  }}
+                  draggable
+                  onDragStart={(event) => handleDragStartItem(event, fileDragItem)}
+                  onDragOver={(event) => handleDragOverItem(event, fileDragItem)}
+                  onDragLeave={() => handleDragLeaveItem(fileDragItem)}
+                  onDrop={(event) => handleDropOnItem(event, fileDragItem)}
+                  onDragEnd={clearDragState}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <span className="tree-item-icon">📄</span>
+                  <span className="tree-item-label">{entry.file.name}</span>
+                  <span className="file-type-badge">{entry.file.type}</span>
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 

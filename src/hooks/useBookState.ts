@@ -10,6 +10,9 @@ import {
   deleteFolderInBook,
   findFolderById,
   isFileInsideFolder,
+  normalizeBookStructure,
+  reorderFolderItemsInBook,
+  reorderRootItemsInBook,
   updateFolderInBook,
   updateFileInBook,
 } from '../utils/bookTree';
@@ -35,6 +38,12 @@ export interface BookState {
   addFile: (folderId?: string) => void;
   addFolder: (parentFolderId?: string) => void;
   renameFolder: (folderId: string, name: string) => void;
+  reorderRootItems: (fromItemId: string, toItemId: string) => void;
+  reorderFolderItems: (
+    folderId: string,
+    fromItemId: string,
+    toItemId: string,
+  ) => void;
   deleteSelectedFile: () => void;
   deleteFolder: (folderId: string) => void;
 }
@@ -64,7 +73,7 @@ export function useBookState(): BookState {
 
         const nextBooks =
           storedBooks?.books.length && storedBooks.books.length > 0
-            ? storedBooks.books
+            ? storedBooks.books.map((entry) => normalizeBookStructure(entry))
             : [createEmptyBook()];
 
         setBooks(nextBooks);
@@ -139,7 +148,9 @@ export function useBookState(): BookState {
           activeBookIndex < currentBooks.length ? activeBookIndex : 0;
         const nextBooks = [...currentBooks];
         const activeBook = nextBooks[safeActiveBookIndex] ?? createEmptyBook();
-        nextBooks[safeActiveBookIndex] = updater(activeBook);
+        nextBooks[safeActiveBookIndex] = normalizeBookStructure(
+          updater(activeBook),
+        );
         return nextBooks;
       });
     },
@@ -260,6 +271,24 @@ export function useBookState(): BookState {
     [updateActiveBook],
   );
 
+  const reorderRootItems = useCallback(
+    (fromItemId: string, toItemId: string) => {
+      updateActiveBook((current) =>
+        reorderRootItemsInBook(current, fromItemId, toItemId),
+      );
+    },
+    [updateActiveBook],
+  );
+
+  const reorderFolderItems = useCallback(
+    (folderId: string, fromItemId: string, toItemId: string) => {
+      updateActiveBook((current) =>
+        reorderFolderItemsInBook(current, folderId, fromItemId, toItemId),
+      );
+    },
+    [updateActiveBook],
+  );
+
   const deleteSelectedFile = useCallback(() => {
     setSelectedFile((location) => {
       if (!location) {
@@ -313,6 +342,8 @@ export function useBookState(): BookState {
       addFile,
       addFolder,
       renameFolder,
+      reorderRootItems,
+      reorderFolderItems,
       deleteSelectedFile,
       deleteFolder,
     }),
@@ -331,6 +362,8 @@ export function useBookState(): BookState {
       addFile,
       addFolder,
       renameFolder,
+      reorderRootItems,
+      reorderFolderItems,
       deleteSelectedFile,
       deleteFolder,
     ],

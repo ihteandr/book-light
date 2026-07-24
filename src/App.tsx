@@ -26,6 +26,8 @@ function App() {
     addFile,
     addFolder,
     renameFolder,
+    reorderRootItems,
+    reorderFolderItems,
     deleteSelectedFile,
     deleteFolder,
   } = useBookState();
@@ -93,6 +95,8 @@ function App() {
         onAddFile={addFile}
         onAddFolder={addFolder}
         onRenameFolder={renameFolder}
+        onReorderRootItems={reorderRootItems}
+        onReorderFolderItems={reorderFolderItems}
         onDeleteFolder={deleteFolder}
       />
       <RightPanel

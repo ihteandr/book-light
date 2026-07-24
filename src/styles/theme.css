@@ -115,6 +115,20 @@
   background: var(--color-bg-hover);
 }
 
+.tree-item-row[draggable='true'] {
+  cursor: grab;
+}
+
+.tree-item-row.is-dragging {
+  opacity: 0.45;
+}
+
+.tree-item-row.is-drag-over {
+  background: color-mix(in srgb, var(--color-bg-active) 80%, white 20%);
+  outline: 1px dashed var(--color-border-focus);
+  outline-offset: -1px;
+}
+
 .tree-item-row.is-selected {
   background: var(--color-bg-active);
   font-weight: var(--font-weight-medium);

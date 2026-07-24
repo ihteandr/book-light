@@ -36,7 +36,13 @@ h6 {
 }
 
 h1 {
+  font-size: 2rem;
   margin-bottom: 2rem;
+}
+
+h2 {
+  font-size: 1.7rem;
+  margin-bottom: 1.5rem;
 }
 
 p,
@@ -154,6 +160,27 @@ interface EpubFolderNode {
   children: EpubTreeNode[];
 }
 
+type OrderedEntry =
+  | {
+      kind: 'file';
+      file: BookFile;
+    }
+  | {
+      kind: 'folder';
+      folder: BookFolder;
+    };
+
+function getOrderedEntries(files: BookFile[], folders: BookFolder[]): OrderedEntry[] {
+  return [
+    ...files.map((file) => ({ kind: 'file' as const, file })),
+    ...folders.map((folder) => ({ kind: 'folder' as const, folder })),
+  ].sort((a, b) => {
+    const aOrder = a.kind === 'file' ? a.file.order : a.folder.order;
+    const bOrder = b.kind === 'file' ? b.file.order : b.folder.order;
+    return aOrder - bOrder;
+  });
+}
+
 export function fileToHtmlContent(file: BookFile): string {
   const body = markdown.render(file.content);
   return `<div class="chapter-content">${body}</div>`;
@@ -232,16 +259,16 @@ function buildEpubTree(book: BookStructure): EpubTreeNode[] {
     kind: 'folder',
     id: uniqueId(folder.name, usedIds),
     title: folder.name,
-    children: [
-      ...folder.files.map((file) => buildFileNode(file)),
-      ...folder.folders.map((nestedFolder) => buildFolderNode(nestedFolder)),
-    ],
+    children: getOrderedEntries(folder.files, folder.folders).map((entry) =>
+      entry.kind === 'file'
+        ? buildFileNode(entry.file)
+        : buildFolderNode(entry.folder),
+    ),
   });
 
-  const rootFileNodes = book.files.map((file) => buildFileNode(file));
-  const rootFolderNodes = book.folders.map((folder) => buildFolderNode(folder));
-
-  return [...rootFileNodes, ...rootFolderNodes];
+  return getOrderedEntries(book.files, book.folders).map((entry) =>
+    entry.kind === 'file' ? buildFileNode(entry.file) : buildFolderNode(entry.folder),
+  );
 }
 
 function countFilesInTree(nodes: EpubTreeNode[]): number {
@@ -275,11 +302,11 @@ function buildContainerXml(): string {
 function buildContentNodes(nodes: EpubTreeNode[], headingLevel: number): string {
   return nodes
     .map((node) => {
-      const titleTag = `h${Math.min(6, headingLevel)}`;
+      const titleTag = `h${Math.min(5, headingLevel)}`;
 
       if (node.kind === 'file') {
         return `  <section id="${escapeXml(node.id)}" epub:type="chapter">
-    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
+    <h1>${escapeXml(node.title)}</h1>
     ${node.html}
   </section>`;
       }
@@ -293,7 +320,7 @@ ${buildContentNodes(node.children, headingLevel + 1)}
 }
 
 function buildContentDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
-  const chapterMarkup = buildContentNodes(nodes, 2);
+  const chapterMarkup = buildContentNodes(nodes, 5);
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">

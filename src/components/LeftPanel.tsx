@@ -23,6 +23,12 @@ interface LeftPanelProps {
   onAddFile: (folderId?: string) => void;
   onAddFolder: (parentFolderId?: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
+  onReorderRootItems: (fromItemId: string, toItemId: string) => void;
+  onReorderFolderItems: (
+    folderId: string,
+    fromItemId: string,
+    toItemId: string,
+  ) => void;
   onDeleteFolder: (folderId: string) => void;
 }
 
@@ -42,6 +48,8 @@ export function LeftPanel({
   onAddFile,
   onAddFolder,
   onRenameFolder,
+  onReorderRootItems,
+  onReorderFolderItems,
   onDeleteFolder,
 }: LeftPanelProps) {
   const [status, setStatus] = useState<string | null>(null);
@@ -162,6 +170,8 @@ export function LeftPanel({
           onAddFile={onAddFile}
           onAddFolder={onAddFolder}
           onRenameFolder={onRenameFolder}
+          onReorderRootItems={onReorderRootItems}
+          onReorderFolderItems={onReorderFolderItems}
           onDeleteFolder={onDeleteFolder}
         />
       </div>

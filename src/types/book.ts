@@ -2,6 +2,7 @@ export type FileContentType = 'text';
 
 export interface BookFile {
   id: string;
+  order: number;
   type: FileContentType;
   name: string;
   content: string;
@@ -9,6 +10,7 @@ export interface BookFile {
 
 export interface BookFolder {
   id: string;
+  order: number;
   name: string;
   folders: BookFolder[];
   files: BookFile[];
