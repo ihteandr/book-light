@@ -3,6 +3,7 @@ import { useBookState } from './hooks/useBookState';
 import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
 import { findFileByLocation } from './utils/bookTree';
+import { downloadBookStructureJson } from './utils/bookExport.ts';
 import { loadThemeFromIndexedDb, saveThemeToIndexedDb } from './utils/bookStorage';
 
 type ThemeName = 'paper' | 'forest' | 'sunset';
@@ -10,6 +11,7 @@ type ThemeName = 'paper' | 'forest' | 'sunset';
 function App() {
   const [theme, setTheme] = useState<ThemeName>('paper');
   const [isThemeHydrated, setIsThemeHydrated] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   const {
     books,
@@ -77,34 +79,65 @@ function App() {
     });
   }, [theme, isThemeHydrated]);
 
+  const handleExportBook = async () => {
+    setIsExporting(true);
+
+    try {
+      await downloadBookStructureJson(book);
+    } catch (error) {
+      console.error('Failed to export book as JSON', error);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   return (
-    <div className="app-layout">
-      <LeftPanel
-        theme={theme}
-        books={books}
-        activeBookIndex={activeBookIndex}
-        book={book}
-        imagePreviewUrl={imagePreviewUrl}
-        selectedFile={selectedFile}
-        onThemeChange={setTheme}
-        onCreateBook={createBook}
-        onSelectBook={selectBook}
-        onBookNameChange={setBookName}
-        onCoverChange={setCoverImage}
-        onSelectFile={selectFile}
-        onAddFile={addFile}
-        onAddFolder={addFolder}
-        onRenameFolder={renameFolder}
-        onReorderRootItems={reorderRootItems}
-        onReorderFolderItems={reorderFolderItems}
-        onDeleteFolder={deleteFolder}
-      />
-      <RightPanel
-        file={selectedFileData}
-        onNameChange={(name) => updateSelectedFile({ name })}
-        onContentChange={(content) => updateSelectedFile({ content })}
-        onDeleteFile={deleteSelectedFile}
-      />
+    <div className="app-shell">
+      <header className="app-header">
+        <div className="app-header-copy">
+          <p className="app-header-kicker">Book Light</p>
+          <h1 className="app-header-title">Book workspace</h1>
+          <p className="app-header-subtitle">Edit the active book and export it as JSON.</p>
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={isExporting}
+          onClick={handleExportBook}
+        >
+          {isExporting ? 'Exporting…' : 'Export'}
+        </button>
+      </header>
+
+      <div className="app-layout">
+        <LeftPanel
+          theme={theme}
+          books={books}
+          activeBookIndex={activeBookIndex}
+          book={book}
+          imagePreviewUrl={imagePreviewUrl}
+          selectedFile={selectedFile}
+          onThemeChange={setTheme}
+          onCreateBook={createBook}
+          onSelectBook={selectBook}
+          onBookNameChange={setBookName}
+          onCoverChange={setCoverImage}
+          onSelectFile={selectFile}
+          onAddFile={addFile}
+          onAddFolder={addFolder}
+          onRenameFolder={renameFolder}
+          onReorderRootItems={reorderRootItems}
+          onReorderFolderItems={reorderFolderItems}
+          onDeleteFolder={deleteFolder}
+        />
+        <RightPanel
+          file={selectedFileData}
+          onNameChange={(name) => updateSelectedFile({ name })}
+          onContentChange={(content) => updateSelectedFile({ content })}
+          onDeleteFile={deleteSelectedFile}
+        />
+      </div>
     </div>
   );
 }

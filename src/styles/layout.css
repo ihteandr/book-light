@@ -22,6 +22,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
 button,
 input,
 textarea {
@@ -51,9 +56,51 @@ img {
   display: block;
 }
 
-.app-layout {
+.app-shell {
   width: 100%;
   height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--color-border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.35));
+  backdrop-filter: blur(12px);
+}
+
+.app-header-copy {
+  min-width: 0;
+}
+
+.app-header-kicker {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-xs);
+}
+
+.app-header-title {
+  font-size: clamp(1.35rem, 2vw, 2rem);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.1;
+}
+
+.app-header-subtitle {
+  margin-top: var(--space-xs);
+  color: var(--color-text-secondary);
+}
+
+.app-layout {
+  min-height: 0;
   overflow: hidden;
   display: grid;
   grid-template-columns: 1fr 2.5fr;
@@ -209,6 +256,26 @@ img {
   text-align: center;
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
+}
+
+.tree-folder-toggle {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg-panel-alt);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.tree-folder-toggle:hover {
+  border-color: var(--color-border-strong);
+  color: var(--color-text-primary);
 }
 
 .tree-item-label {

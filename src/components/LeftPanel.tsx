@@ -83,11 +83,6 @@ export function LeftPanel({
     <aside className="left-panel">
       <header className="panel-header">
         <div className="panel-header-row">
-          <div>
-            <h1 className="app-header-title">Book Light</h1>
-            <p className="panel-subtitle">Organize chapters and export EPUB</p>
-          </div>
-
           <div className="panel-controls">
             <div className="book-switcher">
               <label className="theme-switcher-label" htmlFor="book-select">
