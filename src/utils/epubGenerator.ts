@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import MarkdownIt from 'markdown-it';
 import type { BookFile, BookFolder, BookStructure } from '../types/book';
+import { slugify } from './slugify';
 
 const markdown = new MarkdownIt({
   breaks: true,
@@ -144,6 +145,17 @@ interface EpubAsset {
   data: ArrayBuffer;
 }
 
+interface RenderedFileContent {
+  html: string;
+  assets: EpubAsset[];
+}
+
+interface MarkdownRenderEnv {
+  embeddedAssets: EpubAsset[];
+  embeddedAssetCount: number;
+  assetPrefix: string;
+}
+
 type EpubTreeNode = EpubFileNode | EpubFolderNode;
 
 interface EpubFileNode {
@@ -151,6 +163,7 @@ interface EpubFileNode {
   id: string;
   title: string;
   html: string;
+  assets: EpubAsset[];
 }
 
 interface EpubFolderNode {
@@ -181,18 +194,71 @@ function getOrderedEntries(files: BookFile[], folders: BookFolder[]): OrderedEnt
   });
 }
 
-export function fileToHtmlContent(file: BookFile): string {
-  const body = markdown.render(file.content);
-  return `<div class="chapter-content">${body}</div>`;
+function inferImageExtensionFromMediaType(mediaType: string): string {
+  if (mediaType === 'image/jpeg') {
+    return 'jpg';
+  }
+
+  if (mediaType === 'image/svg+xml') {
+    return 'svg';
+  }
+
+  const subtype = mediaType.split('/')[1]?.split('+')[0]?.split(';')[0];
+  return subtype || 'png';
 }
 
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+function decodeBase64ToArrayBuffer(base64: string): ArrayBuffer {
+  const normalized = base64.replace(/\s+/g, '');
+  const binary = atob(normalized);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return bytes.buffer;
+}
+
+function extractDataUrlImageAsset(src: string, href: string): EpubAsset | null {
+  const match = src.match(/^data:([^;,]+)?(?:;[^;,=]+=[^;,]+)*(;base64)?,(.*)$/i);
+
+  if (!match || match[2]?.toLowerCase() !== ';base64') {
+    return null;
+  }
+
+  const mediaType = (match[1] || 'image/png').toLowerCase();
+
+  if (!mediaType.startsWith('image/')) {
+    return null;
+  }
+
+  try {
+    return {
+      href,
+      mediaType,
+      data: decodeBase64ToArrayBuffer(match[3]),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function fileToHtmlWithAssets(file: BookFile, assetPrefix: string): RenderedFileContent {
+  const env: MarkdownRenderEnv = {
+    embeddedAssets: [],
+    embeddedAssetCount: 0,
+    assetPrefix,
+  };
+  const body = markdown.render(file.content, env);
+
+  return {
+    html: `<div class="chapter-content">${body}</div>`,
+    assets: env.embeddedAssets,
+  };
+}
+
+export function fileToHtmlContent(file: BookFile): string {
+  return fileToHtmlWithAssets(file, 'preview').html;
 }
 
 function uniqueId(base: string, used: Set<string>): string {
@@ -248,12 +314,18 @@ export function flattenBookChapters(book: BookStructure): FlatChapter[] {
 function buildEpubTree(book: BookStructure): EpubTreeNode[] {
   const usedIds = new Set<string>();
 
-  const buildFileNode = (file: BookFile): EpubFileNode => ({
-    kind: 'file',
-    id: uniqueId(file.name, usedIds),
-    title: file.name,
-    html: fileToHtmlContent(file),
-  });
+  const buildFileNode = (file: BookFile): EpubFileNode => {
+    const id = uniqueId(file.name, usedIds);
+    const rendered = fileToHtmlWithAssets(file, id);
+
+    return {
+      kind: 'file',
+      id,
+      title: file.name,
+      html: rendered.html,
+      assets: rendered.assets,
+    };
+  };
 
   const buildFolderNode = (folder: BookFolder): EpubFolderNode => ({
     kind: 'folder',
@@ -269,6 +341,23 @@ function buildEpubTree(book: BookStructure): EpubTreeNode[] {
   return getOrderedEntries(book.files, book.folders).map((entry) =>
     entry.kind === 'file' ? buildFileNode(entry.file) : buildFolderNode(entry.folder),
   );
+}
+
+function collectEmbeddedAssets(nodes: EpubTreeNode[]): EpubAsset[] {
+  const assets: EpubAsset[] = [];
+
+  const walk = (entries: EpubTreeNode[]) => {
+    for (const entry of entries) {
+      if (entry.kind === 'file') {
+        assets.push(...entry.assets);
+      } else {
+        walk(entry.children);
+      }
+    }
+  };
+
+  walk(nodes);
+  return assets;
 }
 
 function countFilesInTree(nodes: EpubTreeNode[]): number {
@@ -321,7 +410,7 @@ ${buildContentNodes(node.children, headingLevel + 1)}
 
 function buildContentDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
   const chapterMarkup = buildContentNodes(nodes, 5);
-
+  
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
   <head>
@@ -495,6 +584,39 @@ async function buildCoverAsset(image: Blob): Promise<EpubAsset> {
   };
 }
 
+const defaultImageRenderer = markdown.renderer.rules.image
+  ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
+
+markdown.renderer.rules.image = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  const source = token.attrGet('src') || '';
+  const renderEnv = env as MarkdownRenderEnv;
+
+  if (source.startsWith('data:') && renderEnv && Array.isArray(renderEnv.embeddedAssets)) {
+    const extension = inferImageExtensionFromMediaType(
+      (source.match(/^data:([^;,]+)/i)?.[1] || 'image/png').toLowerCase(),
+    );
+    const nextIndex = renderEnv.embeddedAssetCount + 1;
+    const href = `images/${renderEnv.assetPrefix}-${nextIndex}.${extension}`;
+    const asset = extractDataUrlImageAsset(source, href);
+
+    if (asset) {
+      renderEnv.embeddedAssetCount = nextIndex;
+      renderEnv.embeddedAssets.push(asset);
+      token.attrSet('src', href);
+    }
+  }
+
+  const image = defaultImageRenderer(tokens, idx, options, env, self);
+  const caption = token.content.trim();
+
+  if (!caption) {
+    return image;
+  }
+
+  return `<figure>${image}<figcaption>${markdown.utils.escapeHtml(caption)}</figcaption></figure>`;
+};
+
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -527,6 +649,7 @@ export async function generateEpub(book: BookStructure): Promise<void> {
   const modifiedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   const zip = new JSZip();
   const coverAsset = book.image ? await buildCoverAsset(book.image) : null;
+  const embeddedAssets = collectEmbeddedAssets(tree);
   const manifestItems: EpubManifestItem[] = [
     {
       id: 'toc-page',
@@ -565,6 +688,14 @@ export async function generateEpub(book: BookStructure): Promise<void> {
     });
   }
 
+  embeddedAssets.forEach((asset, index) => {
+    manifestItems.push({
+      id: `img-${index + 1}`,
+      href: asset.href,
+      mediaType: asset.mediaType,
+    });
+  });
+
   zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
   zip.folder('META-INF')?.file('container.xml', buildContainerXml());
 
@@ -578,6 +709,7 @@ export async function generateEpub(book: BookStructure): Promise<void> {
     'content.opf',
     buildPackageDocument(uuid, bookTitle, modifiedAt, manifestItems, ['toc-page', 'content']),
   );
+
   epubFolder.file('toc.xhtml', buildTocDocument(bookTitle, tree));
   epubFolder.file('content.xhtml', buildContentDocument(bookTitle, tree));
   epubFolder.file('nav.xhtml', buildNavDocument(tree));
@@ -587,6 +719,10 @@ export async function generateEpub(book: BookStructure): Promise<void> {
   if (coverAsset) {
     epubFolder.file(coverAsset.href, coverAsset.data);
   }
+
+  embeddedAssets.forEach((asset) => {
+    epubFolder.file(asset.href, asset.data);
+  });
 
   const blob = await zip.generateAsync({
     type: 'blob',

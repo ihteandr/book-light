@@ -1,5 +1,6 @@
 import type { BookStructure } from '../types/book';
 import { normalizeBookStructure } from './bookTree';
+import { slugify } from './slugify';
 
 export interface SerializedBlob {
   type: string;
@@ -20,15 +21,6 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   }
 
   return btoa(binary);
-}
-
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
 }
 
 function downloadBlob(blob: Blob, filename: string): void {

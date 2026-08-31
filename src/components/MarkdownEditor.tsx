@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { markdownToHtml } from '../utils/markdown';
 
 type EditorView = 'edit' | 'preview' | 'split';
 
@@ -11,7 +10,6 @@ interface MarkdownEditorProps {
 
 export function MarkdownEditor({ value, onChange }: MarkdownEditorProps) {
   const [view, setView] = useState<EditorView>('split');
-
   return (
     <div className="markdown-editor">
       <div className="markdown-toolbar">
@@ -59,11 +57,7 @@ export function MarkdownEditor({ value, onChange }: MarkdownEditorProps) {
         {(view === 'preview' || view === 'split') && (
           <div className="markdown-pane markdown-pane-preview">
             {value.trim() ? (
-              <div className="markdown-preview">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {value}
-                </ReactMarkdown>
-              </div>
+              <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: markdownToHtml(value) }} />
             ) : (
               <p className="markdown-preview-empty">Preview will appear here.</p>
             )}
