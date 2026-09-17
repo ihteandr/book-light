@@ -16,9 +16,19 @@ export interface BookFolder {
   files: BookFile[];
 }
 
+export interface BookFont {
+  id: string;
+  name: string;
+  fileName: string;
+  file: Blob;
+}
+
 export interface BookStructure {
   bookName: string;
   image: Blob | null;
+  fonts: BookFont[];
+  bodyFontId: string | null;
+  headingFontId: string | null;
   folders: BookFolder[];
   files: BookFile[];
 }

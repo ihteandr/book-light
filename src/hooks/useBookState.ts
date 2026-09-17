@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BookStructure, FileLocation } from '../types/book';
+import type { BookFont, BookStructure, FileLocation } from '../types/book';
 import {
   addFileToFolder,
   addRootFile,
   addRootFolder,
   addSubfolder,
   createEmptyBook,
+  createId,
   deleteFileInBook,
   deleteFolderInBook,
   findFolderById,
@@ -16,6 +17,12 @@ import {
   updateFolderInBook,
   updateFileInBook,
 } from '../utils/bookTree';
+import {
+  fontFamilyFromFileName,
+  isSupportedFontFile,
+  uniqueFontFamilyName,
+} from '../utils/bookFonts';
+import { prepareBookFontFile } from '../utils/sfntFont';
 import {
   loadActiveBookIndexFromIndexedDb,
   loadBooksFromIndexedDb,
@@ -33,6 +40,10 @@ export interface BookState {
   selectBook: (index: number) => void;
   setBookName: (name: string) => void;
   setCoverImage: (file: File | null) => void;
+  addFonts: (files: File[]) => void;
+  removeFont: (fontId: string) => void;
+  setBodyFontId: (fontId: string | null) => void;
+  setHeadingFontId: (fontId: string | null) => void;
   selectFile: (location: FileLocation | null) => void;
   updateSelectedFile: (updates: { name?: string; content?: string }) => void;
   addFile: (folderId?: string) => void;
@@ -192,6 +203,85 @@ export function useBookState(): BookState {
     [updateActiveBook],
   );
 
+  const addFonts = useCallback(
+    (files: File[]) => {
+      const supportedFiles = files.filter((file) => isSupportedFontFile(file));
+
+      if (supportedFiles.length === 0) {
+        return;
+      }
+
+      void (async () => {
+        const preparedFiles = await Promise.all(
+          supportedFiles.map((file) => prepareBookFontFile(file)),
+        );
+
+        updateActiveBook((current) => {
+          const nextFonts: BookFont[] = [...(current.fonts ?? [])];
+          const existingNames = nextFonts.map((font) => font.name);
+
+          for (const file of preparedFiles) {
+            const name = uniqueFontFamilyName(
+              fontFamilyFromFileName(file.name),
+              existingNames,
+            );
+            existingNames.push(name);
+            nextFonts.push({
+              id: createId(),
+              name,
+              fileName: file.name,
+              file,
+            });
+          }
+
+          return {
+            ...current,
+            fonts: nextFonts,
+            bodyFontId: current.bodyFontId ?? nextFonts[0]?.id ?? null,
+          };
+        });
+      })();
+    },
+    [updateActiveBook],
+  );
+
+  const removeFont = useCallback(
+    (fontId: string) => {
+      updateActiveBook((current) => {
+        const nextFonts = (current.fonts ?? []).filter((font) => font.id !== fontId);
+        const remainingIds = new Set(nextFonts.map((font) => font.id));
+
+        return {
+          ...current,
+          fonts: nextFonts,
+          bodyFontId:
+            current.bodyFontId && remainingIds.has(current.bodyFontId)
+              ? current.bodyFontId
+              : (nextFonts[0]?.id ?? null),
+          headingFontId:
+            current.headingFontId && remainingIds.has(current.headingFontId)
+              ? current.headingFontId
+              : null,
+        };
+      });
+    },
+    [updateActiveBook],
+  );
+
+  const setBodyFontId = useCallback(
+    (fontId: string | null) => {
+      updateActiveBook((current) => ({ ...current, bodyFontId: fontId }));
+    },
+    [updateActiveBook],
+  );
+
+  const setHeadingFontId = useCallback(
+    (fontId: string | null) => {
+      updateActiveBook((current) => ({ ...current, headingFontId: fontId }));
+    },
+    [updateActiveBook],
+  );
+
   const selectFile = useCallback((location: FileLocation | null) => {
     setSelectedFile(location);
   }, []);
@@ -337,6 +427,10 @@ export function useBookState(): BookState {
       selectBook,
       setBookName,
       setCoverImage,
+      addFonts,
+      removeFont,
+      setBodyFontId,
+      setHeadingFontId,
       selectFile,
       updateSelectedFile,
       addFile,
@@ -357,6 +451,10 @@ export function useBookState(): BookState {
       selectBook,
       setBookName,
       setCoverImage,
+      addFonts,
+      removeFont,
+      setBodyFontId,
+      setHeadingFontId,
       selectFile,
       updateSelectedFile,
       addFile,

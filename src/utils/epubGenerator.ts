@@ -1,6 +1,14 @@
 import JSZip from 'jszip';
 import MarkdownIt from 'markdown-it';
-import type { BookFile, BookFolder, BookStructure } from '../types/book';
+import type { BookFile, BookFolder, BookFont, BookStructure } from '../types/book';
+import {
+  getActiveBookFonts,
+  getCssFontFormat,
+  getFontMediaType,
+  inferFontExtension,
+  quoteCssString,
+} from './bookFonts';
+import { prepareBookFontBlob } from './sfntFont';
 import { slugify } from './slugify';
 
 const markdown = new MarkdownIt({
@@ -9,16 +17,39 @@ const markdown = new MarkdownIt({
   xhtmlOut: true,
 });
 
-const DEFAULT_STYLESHEET = `@charset "UTF-8";
+function buildStylesheet(book: BookStructure, fontAssets: EpubFontAsset[]): string {
+  const { bodyFont, headingFont } = getActiveBookFonts(book);
+  const fontFaceRules = fontAssets
+    .map(({ font, href }) => {
+      const extension = inferFontExtension(font.file, font.fileName);
+      const format = getCssFontFormat(extension);
+
+      return `@font-face {
+  font-family: ${quoteCssString(font.name)};
+  src: url(${quoteCssString(href)}) format(${quoteCssString(format)});
+  font-weight: normal;
+  font-style: normal;
+}`;
+    })
+    .join('\n\n');
+
+  const bodyFamily = bodyFont
+    ? `${quoteCssString(bodyFont.name)}, Georgia, "Times New Roman", serif`
+    : 'Georgia, "Times New Roman", serif';
+  const headingFamily = headingFont
+    ? `${quoteCssString(headingFont.name)}, ${bodyFamily}`
+    : bodyFamily;
+
+  return `@charset "UTF-8";
 @namespace "http://www.w3.org/1999/xhtml";
 @namespace epub "http://www.idpf.org/2007/ops";
-
+${fontFaceRules ? `\n${fontFaceRules}\n` : ''}
 body {
   margin: 0 auto;
   max-width: 42rem;
   padding: 2rem 1.5rem 4rem;
   color: #161616;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: ${bodyFamily};
   line-height: 1.6;
 }
 
@@ -33,6 +64,7 @@ h3,
 h4,
 h5,
 h6 {
+  font-family: ${headingFamily};
   line-height: 1.2;
 }
 
@@ -42,8 +74,8 @@ h1 {
 }
 
 h2 {
-  font-size: 1.7rem;
-  margin-bottom: 1.5rem;
+  font-size: 1.2rem;
+  margin-bottom: 1.2rem;
 }
 
 p,
@@ -138,8 +170,16 @@ hr {
   border-top: 1px solid #d1d5db;
 }
 `;
+}
 
 interface EpubAsset {
+  href: string;
+  mediaType: string;
+  data: ArrayBuffer;
+}
+
+interface EpubFontAsset {
+  font: BookFont;
   href: string;
   mediaType: string;
   data: ArrayBuffer;
@@ -584,6 +624,34 @@ async function buildCoverAsset(image: Blob): Promise<EpubAsset> {
   };
 }
 
+async function buildFontAssets(fonts: BookFont[]): Promise<EpubFontAsset[]> {
+  const usedHrefs = new Set<string>();
+  const assets: EpubFontAsset[] = [];
+
+  for (const font of fonts) {
+    const extension = inferFontExtension(font.file, font.fileName);
+    const baseName = slugify(font.name) || 'font';
+    let href = `fonts/${baseName}.${extension}`;
+    let index = 1;
+
+    while (usedHrefs.has(href)) {
+      href = `fonts/${baseName}-${index}.${extension}`;
+      index += 1;
+    }
+
+    usedHrefs.add(href);
+    const prepared = await prepareBookFontBlob(font.file, font.fileName);
+    assets.push({
+      font,
+      href,
+      mediaType: getFontMediaType(prepared, font.fileName),
+      data: await prepared.arrayBuffer(),
+    });
+  }
+
+  return assets;
+}
+
 const defaultImageRenderer = markdown.renderer.rules.image
   ?? ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options));
 
@@ -614,7 +682,7 @@ markdown.renderer.rules.image = (tokens, idx, options, env, self) => {
     return image;
   }
 
-  return `<figure>${image}<figcaption>${markdown.utils.escapeHtml(caption)}</figcaption></figure>`;
+  return `<figure>${image}</figure>`;
 };
 
 function downloadBlob(blob: Blob, filename: string): void {
@@ -649,6 +717,7 @@ export async function generateEpub(book: BookStructure): Promise<void> {
   const modifiedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   const zip = new JSZip();
   const coverAsset = book.image ? await buildCoverAsset(book.image) : null;
+  const fontAssets = await buildFontAssets(book.fonts ?? []);
   const embeddedAssets = collectEmbeddedAssets(tree);
   const manifestItems: EpubManifestItem[] = [
     {
@@ -688,6 +757,14 @@ export async function generateEpub(book: BookStructure): Promise<void> {
     });
   }
 
+  fontAssets.forEach((asset, index) => {
+    manifestItems.push({
+      id: `font-${index + 1}`,
+      href: asset.href,
+      mediaType: asset.mediaType,
+    });
+  });
+
   embeddedAssets.forEach((asset, index) => {
     manifestItems.push({
       id: `img-${index + 1}`,
@@ -714,11 +791,15 @@ export async function generateEpub(book: BookStructure): Promise<void> {
   epubFolder.file('content.xhtml', buildContentDocument(bookTitle, tree));
   epubFolder.file('nav.xhtml', buildNavDocument(tree));
   epubFolder.file('toc.ncx', buildNcxDocument(uuid, bookTitle, tree));
-  epubFolder.file('book.css', DEFAULT_STYLESHEET);
+  epubFolder.file('book.css', buildStylesheet(book, fontAssets));
 
   if (coverAsset) {
     epubFolder.file(coverAsset.href, coverAsset.data);
   }
+
+  fontAssets.forEach((asset) => {
+    epubFolder.file(asset.href, asset.data);
+  });
 
   embeddedAssets.forEach((asset) => {
     epubFolder.file(asset.href, asset.data);

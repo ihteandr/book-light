@@ -178,6 +178,7 @@
 .markdown-preview {
   padding: var(--space-lg);
   color: var(--color-text-primary);
+  font-family: var(--book-font-body, var(--font-family-base));
   line-height: 1.7;
 }
 
@@ -197,6 +198,7 @@
 .markdown-preview h6 {
   margin: 1.25em 0 0.5em;
   line-height: 1.3;
+  font-family: var(--book-font-heading, inherit);
   font-weight: var(--font-weight-semibold);
 }
 

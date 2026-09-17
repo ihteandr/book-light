@@ -3,6 +3,8 @@ import { MarkdownEditor } from './MarkdownEditor';
 
 interface RightPanelProps {
   file: BookFile | null;
+  previewBodyFontFamily?: string | null;
+  previewHeadingFontFamily?: string | null;
   onNameChange: (name: string) => void;
   onContentChange: (content: string) => void;
   onDeleteFile: () => void;
@@ -10,6 +12,8 @@ interface RightPanelProps {
 
 export function RightPanel({
   file,
+  previewBodyFontFamily,
+  previewHeadingFontFamily,
   onNameChange,
   onContentChange,
   onDeleteFile,
@@ -61,6 +65,8 @@ export function RightPanel({
         <MarkdownEditor
           value={file.content}
           onChange={onContentChange}
+          previewBodyFontFamily={previewBodyFontFamily}
+          previewHeadingFontFamily={previewHeadingFontFamily}
         />
       </div>
     </main>

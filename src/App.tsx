@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useBookState } from './hooks/useBookState';
 import { LeftPanel } from './components/LeftPanel';
 import { RightPanel } from './components/RightPanel';
+import { BookFontFaceStyles } from './components/BookFontFaceStyles';
 import { findFileByLocation } from './utils/bookTree';
 import { downloadBookStructureJson } from './utils/bookExport.ts';
 import { loadThemeFromIndexedDb, saveThemeToIndexedDb } from './utils/bookStorage';
+import { getPreviewFontFamilies } from './utils/bookFonts';
 
 type ThemeName = 'paper' | 'forest' | 'sunset';
 
@@ -23,6 +25,10 @@ function App() {
     selectBook,
     setBookName,
     setCoverImage,
+    addFonts,
+    removeFont,
+    setBodyFontId,
+    setHeadingFontId,
     selectFile,
     updateSelectedFile,
     addFile,
@@ -37,6 +43,10 @@ function App() {
   const selectedFileData = useMemo(
     () => (selectedFile ? findFileByLocation(book, selectedFile) : null),
     [book, selectedFile],
+  );
+  const previewFontFamilies = useMemo(
+    () => getPreviewFontFamilies(book),
+    [book],
   );
 
   useEffect(() => {
@@ -110,6 +120,7 @@ function App() {
         </button>
       </header>
 
+      <BookFontFaceStyles book={book} />
       <div className="app-layout">
         <LeftPanel
           theme={theme}
@@ -123,6 +134,10 @@ function App() {
           onSelectBook={selectBook}
           onBookNameChange={setBookName}
           onCoverChange={setCoverImage}
+          onAddFonts={addFonts}
+          onRemoveFont={removeFont}
+          onBodyFontChange={setBodyFontId}
+          onHeadingFontChange={setHeadingFontId}
           onSelectFile={selectFile}
           onAddFile={addFile}
           onAddFolder={addFolder}
@@ -133,6 +148,8 @@ function App() {
         />
         <RightPanel
           file={selectedFileData}
+          previewBodyFontFamily={previewFontFamilies.bodyFamily}
+          previewHeadingFontFamily={previewFontFamilies.headingFamily}
           onNameChange={(name) => updateSelectedFile({ name })}
           onContentChange={(content) => updateSelectedFile({ content })}
           onDeleteFile={deleteSelectedFile}

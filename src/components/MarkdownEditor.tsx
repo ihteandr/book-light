@@ -6,10 +6,27 @@ type EditorView = 'edit' | 'preview' | 'split';
 interface MarkdownEditorProps {
   value: string;
   onChange: (value: string) => void;
+  previewBodyFontFamily?: string | null;
+  previewHeadingFontFamily?: string | null;
 }
 
-export function MarkdownEditor({ value, onChange }: MarkdownEditorProps) {
+export function MarkdownEditor({
+  value,
+  onChange,
+  previewBodyFontFamily,
+  previewHeadingFontFamily,
+}: MarkdownEditorProps) {
   const [view, setView] = useState<EditorView>('split');
+  const previewStyle =
+    previewBodyFontFamily || previewHeadingFontFamily
+      ? {
+          fontFamily: previewBodyFontFamily ?? undefined,
+          ['--book-font-body' as string]: previewBodyFontFamily ?? undefined,
+          ['--book-font-heading' as string]:
+            previewHeadingFontFamily ?? previewBodyFontFamily ?? undefined,
+        }
+      : undefined;
+
   return (
     <div className="markdown-editor">
       <div className="markdown-toolbar">
@@ -49,15 +66,43 @@ export function MarkdownEditor({ value, onChange }: MarkdownEditorProps) {
               value={value}
               onChange={(event) => onChange(event.target.value)}
               placeholder={'# Chapter title\n\nWrite **markdown** here.\n\n- List item\n- Another item\n\n```js\nconst hello = "world";\n```'}
-              spellCheck={false}
+              spellCheck={true}
             />
           </div>
         )}
 
         {(view === 'preview' || view === 'split') && (
           <div className="markdown-pane markdown-pane-preview">
+            {previewBodyFontFamily || previewHeadingFontFamily ? (
+              <style
+                key={`${previewBodyFontFamily}|${previewHeadingFontFamily}`}
+                dangerouslySetInnerHTML={{
+                  __html: `.markdown-preview {
+  font-family: ${previewBodyFontFamily ?? 'inherit'} !important;
+}
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3,
+.markdown-preview h4,
+.markdown-preview h5,
+.markdown-preview h6 {
+  font-family: ${previewHeadingFontFamily ?? previewBodyFontFamily ?? 'inherit'} !important;
+}
+.markdown-preview code,
+.markdown-preview kbd,
+.markdown-preview pre,
+.markdown-preview samp {
+  font-family: var(--font-family-mono) !important;
+}`,
+                }}
+              />
+            ) : null}
             {value.trim() ? (
-              <div className="markdown-preview" dangerouslySetInnerHTML={{ __html: markdownToHtml(value) }} />
+              <div
+                className="markdown-preview"
+                style={previewStyle}
+                dangerouslySetInnerHTML={{ __html: markdownToHtml(value) }}
+              />
             ) : (
               <p className="markdown-preview-empty">Preview will appear here.</p>
             )}

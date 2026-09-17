@@ -28,6 +28,9 @@ export function createEmptyBook(): BookStructure {
   return {
     bookName: 'Untitled Book',
     image: null,
+    fonts: [],
+    bodyFontId: null,
+    headingFontId: null,
     folders: [],
     files: [],
   };
@@ -104,10 +107,24 @@ function getNextSiblingOrder(files: BookFile[], folders: BookFolder[]): number {
 }
 
 export function normalizeBookStructure(book: BookStructure): BookStructure {
-  const normalizedRoot = normalizeSiblingOrder(book.files, book.folders);
+  const normalizedRoot = normalizeSiblingOrder(book.files ?? [], book.folders ?? []);
+  const fonts = Array.isArray(book.fonts)
+    ? book.fonts.filter((font) => Boolean(font?.id && font.file && font.name))
+    : [];
+  const fontIds = new Set(fonts.map((font) => font.id));
 
   return {
     ...book,
+    fonts: fonts.map((font) => ({
+      ...font,
+      fileName: font.fileName || font.name,
+    })),
+    bodyFontId:
+      book.bodyFontId && fontIds.has(book.bodyFontId) ? book.bodyFontId : null,
+    headingFontId:
+      book.headingFontId && fontIds.has(book.headingFontId)
+        ? book.headingFontId
+        : null,
     files: normalizedRoot.files,
     folders: normalizedRoot.folders,
   };
@@ -455,13 +472,6 @@ export function countAllFiles(book: BookStructure): number {
   return book.files.length + countInFolders(book.folders);
 }
 
-export function toExportJson(book: BookStructure): Omit<BookStructure, 'image'> & { image: Blob | null } {
-  const normalizedBook = normalizeBookStructure(book);
-
-  return {
-    bookName: normalizedBook.bookName,
-    image: normalizedBook.image,
-    folders: normalizedBook.folders,
-    files: normalizedBook.files,
-  };
+export function toExportJson(book: BookStructure): BookStructure {
+  return normalizeBookStructure(book);
 }

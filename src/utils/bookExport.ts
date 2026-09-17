@@ -1,4 +1,4 @@
-import type { BookStructure } from '../types/book';
+import type { BookFont, BookStructure } from '../types/book';
 import { normalizeBookStructure } from './bookTree';
 import { slugify } from './slugify';
 
@@ -7,8 +7,13 @@ export interface SerializedBlob {
   data: string;
 }
 
-export interface BookStructureJson extends Omit<BookStructure, 'image'> {
+export interface SerializedBookFont extends Omit<BookFont, 'file'> {
+  file: SerializedBlob;
+}
+
+export interface BookStructureJson extends Omit<BookStructure, 'image' | 'fonts'> {
   image: SerializedBlob | null;
+  fonts: SerializedBookFont[];
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -55,6 +60,16 @@ export async function toBookStructureJson(
     bookName: normalizedBook.bookName,
     folders: normalizedBook.folders,
     files: normalizedBook.files,
+    fonts: await Promise.all(
+      normalizedBook.fonts.map(async (font) => ({
+        id: font.id,
+        name: font.name,
+        fileName: font.fileName,
+        file: await serializeBlob(font.file),
+      })),
+    ),
+    bodyFontId: normalizedBook.bodyFontId,
+    headingFontId: normalizedBook.headingFontId,
     image: normalizedBook.image ? await serializeBlob(normalizedBook.image) : null,
   };
 }

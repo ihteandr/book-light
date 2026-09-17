@@ -19,6 +19,10 @@ interface LeftPanelProps {
   onSelectBook: (index: number) => void;
   onBookNameChange: (name: string) => void;
   onCoverChange: (file: File | null) => void;
+  onAddFonts: (files: File[]) => void;
+  onRemoveFont: (fontId: string) => void;
+  onBodyFontChange: (fontId: string | null) => void;
+  onHeadingFontChange: (fontId: string | null) => void;
   onSelectFile: (location: FileLocation) => void;
   onAddFile: (folderId?: string) => void;
   onAddFolder: (parentFolderId?: string) => void;
@@ -44,6 +48,10 @@ export function LeftPanel({
   onSelectBook,
   onBookNameChange,
   onCoverChange,
+  onAddFonts,
+  onRemoveFont,
+  onBodyFontChange,
+  onHeadingFontChange,
   onSelectFile,
   onAddFile,
   onAddFolder,
@@ -137,6 +145,10 @@ export function LeftPanel({
             imagePreviewUrl={imagePreviewUrl}
             onBookNameChange={onBookNameChange}
             onCoverChange={onCoverChange}
+            onAddFonts={onAddFonts}
+            onRemoveFont={onRemoveFont}
+            onBodyFontChange={onBodyFontChange}
+            onHeadingFontChange={onHeadingFontChange}
           />
         </div>
 
