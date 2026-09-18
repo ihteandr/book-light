@@ -1,8 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BookStructure, FileLocation } from '../types/book';
 import { countAllFiles } from '../utils/bookTree';
-import { generateEpub } from '../utils/epubGenerator';
+import { generateDocx } from '../utils/docxGenerator';
+import {
+  generateEpub,
+  type EpubExportOptions,
+} from '../utils/epubGenerator';
+import { generateFb2 } from '../utils/fb2Generator';
 import { BookMeta } from './BookMeta';
+import { EpubExportModal } from './EpubExportModal';
 import { FileTree } from './FileTree';
 
 type ThemeName = 'paper' | 'forest' | 'sunset';
@@ -18,6 +24,7 @@ interface LeftPanelProps {
   onCreateBook: () => void;
   onSelectBook: (index: number) => void;
   onBookNameChange: (name: string) => void;
+  onCreatorChange: (creator: string) => void;
   onCoverChange: (file: File | null) => void;
   onAddFonts: (files: File[]) => void;
   onRemoveFont: (fontId: string) => void;
@@ -47,6 +54,7 @@ export function LeftPanel({
   onCreateBook,
   onSelectBook,
   onBookNameChange,
+  onCreatorChange,
   onCoverChange,
   onAddFonts,
   onRemoveFont,
@@ -61,18 +69,52 @@ export function LeftPanel({
   onDeleteFolder,
 }: LeftPanelProps) {
   const [status, setStatus] = useState<string | null>(null);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [generatingFormat, setGeneratingFormat] = useState<
+    'epub' | 'docx' | 'fb2' | null
+  >(null);
   const [statusType, setStatusType] = useState<'error' | 'success' | null>(
     null,
   );
+  const [isEpubSettingsOpen, setIsEpubSettingsOpen] = useState(false);
+  const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
+  const isGenerating = generatingFormat !== null;
+  const hasFonts = (book.fonts ?? []).length > 0;
 
-  const handleGenerateEpub = async () => {
-    setIsGenerating(true);
+  useEffect(() => {
+    if (!isCreateMenuOpen) {
+      return;
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!createMenuRef.current?.contains(event.target as Node)) {
+        setIsCreateMenuOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsCreateMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isCreateMenuOpen]);
+
+  const handleGenerateEpub = async (options: Required<EpubExportOptions>) => {
+    setGeneratingFormat('epub');
     setStatus(null);
     setStatusType(null);
 
     try {
-      await generateEpub(book);
+      await generateEpub(book, options);
+      setIsEpubSettingsOpen(false);
       setStatus('EPUB download started.');
       setStatusType('success');
     } catch (error) {
@@ -81,7 +123,45 @@ export function LeftPanel({
       setStatus(message);
       setStatusType('error');
     } finally {
-      setIsGenerating(false);
+      setGeneratingFormat(null);
+    }
+  };
+
+  const handleGenerateDocx = async () => {
+    setGeneratingFormat('docx');
+    setStatus(null);
+    setStatusType(null);
+
+    try {
+      await generateDocx(book);
+      setStatus('DOCX download started.');
+      setStatusType('success');
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to generate DOCX.';
+      setStatus(message);
+      setStatusType('error');
+    } finally {
+      setGeneratingFormat(null);
+    }
+  };
+
+  const handleGenerateFb2 = async () => {
+    setGeneratingFormat('fb2');
+    setStatus(null);
+    setStatusType(null);
+
+    try {
+      await generateFb2(book);
+      setStatus('FB2 download started.');
+      setStatusType('success');
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to generate FB2.';
+      setStatus(message);
+      setStatusType('error');
+    } finally {
+      setGeneratingFormat(null);
     }
   };
 
@@ -144,6 +224,7 @@ export function LeftPanel({
             book={book}
             imagePreviewUrl={imagePreviewUrl}
             onBookNameChange={onBookNameChange}
+            onCreatorChange={onCreatorChange}
             onCoverChange={onCoverChange}
             onAddFonts={onAddFonts}
             onRemoveFont={onRemoveFont}
@@ -189,16 +270,78 @@ export function LeftPanel({
             {status}
           </p>
         )}
-        <button
-          type="button"
-          className="btn btn-primary"
-          style={{ width: '100%' }}
-          disabled={isGenerating || fileCount === 0}
-          onClick={handleGenerateEpub}
-        >
-          {isGenerating ? 'Generating…' : 'Create EPUB'}
-        </button>
+        <div className="panel-footer-actions">
+          <div
+            className={`create-book-menu${isCreateMenuOpen ? ' is-open' : ''}`}
+            ref={createMenuRef}
+          >
+            <button
+              type="button"
+              className={`btn btn-primary create-book-trigger${
+                isGenerating ? ' is-generating' : ''
+              }`}
+              disabled={isGenerating || fileCount === 0}
+              aria-haspopup="menu"
+              aria-expanded={isCreateMenuOpen}
+              onClick={() => setIsCreateMenuOpen((open) => !open)}
+            >
+              {isGenerating ? 'Generating…' : 'Create Book'}
+            </button>
+            {isCreateMenuOpen && (
+              <div className="create-book-dropdown" role="menu">
+                <button
+                  type="button"
+                  className="create-book-option"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsCreateMenuOpen(false);
+                    setStatus(null);
+                    setStatusType(null);
+                    setIsEpubSettingsOpen(true);
+                  }}
+                >
+                  EPUB
+                </button>
+                <button
+                  type="button"
+                  className="create-book-option"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsCreateMenuOpen(false);
+                    void handleGenerateDocx();
+                  }}
+                >
+                  DOCX
+                </button>
+                <button
+                  type="button"
+                  className="create-book-option"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsCreateMenuOpen(false);
+                    void handleGenerateFb2();
+                  }}
+                >
+                  FB2
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </footer>
+
+      <EpubExportModal
+        isOpen={isEpubSettingsOpen}
+        hasFonts={hasFonts}
+        isGenerating={generatingFormat === 'epub'}
+        errorMessage={statusType === 'error' ? status : null}
+        onClose={() => {
+          if (generatingFormat !== 'epub') {
+            setIsEpubSettingsOpen(false);
+          }
+        }}
+        onExport={handleGenerateEpub}
+      />
     </aside>
   );
 }

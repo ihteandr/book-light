@@ -27,6 +27,7 @@ export function createDefaultFolder(name = 'New Folder'): BookFolder {
 export function createEmptyBook(): BookStructure {
   return {
     bookName: 'Untitled Book',
+    creator: 'Book Light',
     image: null,
     fonts: [],
     bodyFontId: null,
@@ -115,6 +116,7 @@ export function normalizeBookStructure(book: BookStructure): BookStructure {
 
   return {
     ...book,
+    creator: typeof book.creator === 'string' ? book.creator : 'Book Light',
     fonts: fonts.map((font) => ({
       ...font,
       fileName: font.fileName || font.name,

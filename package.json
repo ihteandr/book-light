@@ -10,8 +10,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "docx": "^9.7.1",
     "harper.js": "^2.10.0",
     "jszip": "^3.10.1",
+    "markdown-docx": "^1.7.0",
     "markdown-it": "^14.3.0",
     "marked": "^18.0.6",
     "react": "^19.2.7",

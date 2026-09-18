@@ -39,6 +39,7 @@ export interface BookState {
   createBook: () => void;
   selectBook: (index: number) => void;
   setBookName: (name: string) => void;
+  setCreator: (creator: string) => void;
   setCoverImage: (file: File | null) => void;
   addFonts: (files: File[]) => void;
   removeFont: (fontId: string) => void;
@@ -192,6 +193,13 @@ export function useBookState(): BookState {
   const setBookName = useCallback(
     (name: string) => {
       updateActiveBook((current) => ({ ...current, bookName: name }));
+    },
+    [updateActiveBook],
+  );
+
+  const setCreator = useCallback(
+    (creator: string) => {
+      updateActiveBook((current) => ({ ...current, creator }));
     },
     [updateActiveBook],
   );
@@ -426,6 +434,7 @@ export function useBookState(): BookState {
       createBook,
       selectBook,
       setBookName,
+      setCreator,
       setCoverImage,
       addFonts,
       removeFont,
@@ -450,6 +459,7 @@ export function useBookState(): BookState {
       createBook,
       selectBook,
       setBookName,
+      setCreator,
       setCoverImage,
       addFonts,
       removeFont,

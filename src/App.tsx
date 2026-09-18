@@ -24,6 +24,7 @@ function App() {
     createBook,
     selectBook,
     setBookName,
+    setCreator,
     setCoverImage,
     addFonts,
     removeFont,
@@ -133,6 +134,7 @@ function App() {
           onCreateBook={createBook}
           onSelectBook={selectBook}
           onBookNameChange={setBookName}
+          onCreatorChange={setCreator}
           onCoverChange={setCoverImage}
           onAddFonts={addFonts}
           onRemoveFont={removeFont}

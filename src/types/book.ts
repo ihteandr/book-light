@@ -25,6 +25,7 @@ export interface BookFont {
 
 export interface BookStructure {
   bookName: string;
+  creator: string;
   image: Blob | null;
   fonts: BookFont[];
   bodyFontId: string | null;

@@ -58,6 +58,7 @@ export async function toBookStructureJson(
 
   return {
     bookName: normalizedBook.bookName,
+    creator: normalizedBook.creator,
     folders: normalizedBook.folders,
     files: normalizedBook.files,
     fonts: await Promise.all(

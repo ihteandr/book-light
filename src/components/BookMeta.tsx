@@ -6,6 +6,7 @@ interface BookMetaProps {
   book: BookStructure;
   imagePreviewUrl: string | null;
   onBookNameChange: (name: string) => void;
+  onCreatorChange: (creator: string) => void;
   onCoverChange: (file: File | null) => void;
   onAddFonts: (files: File[]) => void;
   onRemoveFont: (fontId: string) => void;
@@ -17,6 +18,7 @@ export function BookMeta({
   book,
   imagePreviewUrl,
   onBookNameChange,
+  onCreatorChange,
   onCoverChange,
   onAddFonts,
   onRemoveFont,
@@ -41,6 +43,20 @@ export function BookMeta({
           value={book.bookName}
           onChange={(event) => onBookNameChange(event.target.value)}
           placeholder="Enter book title"
+        />
+      </div>
+
+      <div>
+        <label className="label-text" htmlFor="book-creator">
+          Creator
+        </label>
+        <input
+          id="book-creator"
+          className="input-field"
+          type="text"
+          value={book.creator ?? ''}
+          onChange={(event) => onCreatorChange(event.target.value)}
+          placeholder="Author or creator name"
         />
       </div>
 

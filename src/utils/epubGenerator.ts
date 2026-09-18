@@ -17,8 +17,21 @@ const markdown = new MarkdownIt({
   xhtmlOut: true,
 });
 
+export interface EpubExportOptions {
+  includeTableOfContents?: boolean;
+  includeFonts?: boolean;
+}
+
+export const DEFAULT_EPUB_EXPORT_OPTIONS: Required<EpubExportOptions> = {
+  includeTableOfContents: true,
+  includeFonts: true,
+};
+
 function buildStylesheet(book: BookStructure, fontAssets: EpubFontAsset[]): string {
-  const { bodyFont, headingFont } = getActiveBookFonts(book);
+  const { bodyFont, headingFont } =
+    fontAssets.length > 0
+      ? getActiveBookFonts(book)
+      : { bodyFont: null, headingFont: null };
   const fontFaceRules = fontAssets
     .map(({ font, href }) => {
       const extension = inferFontExtension(font.file, font.fileName);
@@ -69,11 +82,16 @@ h6 {
 }
 
 h1 {
-  font-size: 2rem;
-  margin-bottom: 2rem;
+  font-size: 1.8rem;
+  margin-bottom: 1.8rem;
 }
 
 h2 {
+  font-size: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+h3 {
   font-size: 1.2rem;
   margin-bottom: 1.2rem;
 }
@@ -435,7 +453,7 @@ function buildContentNodes(nodes: EpubTreeNode[], headingLevel: number): string 
 
       if (node.kind === 'file') {
         return `  <section id="${escapeXml(node.id)}" epub:type="chapter">
-    <h1>${escapeXml(node.title)}</h1>
+    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
     ${node.html}
   </section>`;
       }
@@ -449,8 +467,7 @@ ${buildContentNodes(node.children, headingLevel + 1)}
 }
 
 function buildContentDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
-  const chapterMarkup = buildContentNodes(nodes, 5);
-  
+  const chapterMarkup = buildContentNodes(nodes, 1);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
   <head>
@@ -545,7 +562,17 @@ function buildNcxNavPoints(nodes: EpubTreeNode[], counter: { value: number }): s
     .join('\n');
 }
 
-function buildNcxDocument(uuid: string, bookTitle: string, nodes: EpubTreeNode[]): string {
+function getBookCreator(book: BookStructure): string {
+  const creator = book.creator?.trim();
+  return creator || 'Book Light';
+}
+
+function buildNcxDocument(
+  uuid: string,
+  bookTitle: string,
+  creator: string,
+  nodes: EpubTreeNode[],
+): string {
   const navPoints = buildNcxNavPoints(nodes, { value: 0 });
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -556,6 +583,9 @@ function buildNcxDocument(uuid: string, bookTitle: string, nodes: EpubTreeNode[]
   <docTitle>
     <text>${escapeXml(bookTitle)}</text>
   </docTitle>
+  <docAuthor>
+    <text>${escapeXml(creator)}</text>
+  </docAuthor>
   <navMap>
 ${navPoints}
   </navMap>
@@ -565,6 +595,7 @@ ${navPoints}
 function buildPackageDocument(
   uuid: string,
   bookTitle: string,
+  creator: string,
   modifiedAt: string,
   manifestItems: EpubManifestItem[],
   spineItemRefs: string[],
@@ -586,7 +617,7 @@ function buildPackageDocument(
     <dc:identifier id="book-id">${escapeXml(uuid)}</dc:identifier>
     <dc:title>${escapeXml(bookTitle)}</dc:title>
     <dc:language>en</dc:language>
-    <dc:creator>Book Light</dc:creator>
+    <dc:creator>${escapeXml(creator)}</dc:creator>
     <meta property="dcterms:modified">${escapeXml(modifiedAt)}</meta>
   </metadata>
   <manifest>
@@ -701,7 +732,15 @@ function downloadBlob(blob: Blob, filename: string): void {
   }, 0);
 }
 
-export async function generateEpub(book: BookStructure): Promise<void> {
+export async function generateEpub(
+  book: BookStructure,
+  options: EpubExportOptions = {},
+): Promise<void> {
+  const includeTableOfContents =
+    options.includeTableOfContents ??
+    DEFAULT_EPUB_EXPORT_OPTIONS.includeTableOfContents;
+  const includeFonts =
+    options.includeFonts ?? DEFAULT_EPUB_EXPORT_OPTIONS.includeFonts;
   const tree = buildEpubTree(book);
 
   if (countFilesInTree(tree) === 0) {
@@ -713,18 +752,26 @@ export async function generateEpub(book: BookStructure): Promise<void> {
   }
 
   const bookTitle = book.bookName.trim();
+  const creator = getBookCreator(book);
   const uuid = `urn:uuid:${crypto.randomUUID()}`;
   const modifiedAt = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
   const zip = new JSZip();
   const coverAsset = book.image ? await buildCoverAsset(book.image) : null;
-  const fontAssets = await buildFontAssets(book.fonts ?? []);
+  const fontAssets = includeFonts
+    ? await buildFontAssets(book.fonts ?? [])
+    : [];
   const embeddedAssets = collectEmbeddedAssets(tree);
-  const manifestItems: EpubManifestItem[] = [
-    {
+  const manifestItems: EpubManifestItem[] = [];
+
+  if (includeTableOfContents) {
+    manifestItems.push({
       id: 'toc-page',
       href: 'toc.xhtml',
       mediaType: 'application/xhtml+xml',
-    },
+    });
+  }
+
+  manifestItems.push(
     {
       id: 'content',
       href: 'content.xhtml',
@@ -746,7 +793,7 @@ export async function generateEpub(book: BookStructure): Promise<void> {
       href: 'book.css',
       mediaType: 'text/css',
     },
-  ];
+  );
 
   if (coverAsset) {
     manifestItems.push({
@@ -782,15 +829,29 @@ export async function generateEpub(book: BookStructure): Promise<void> {
     throw new Error('Failed to create EPUB archive structure.');
   }
 
+  const spineItemRefs = includeTableOfContents
+    ? ['toc-page', 'content']
+    : ['content'];
+
   epubFolder.file(
     'content.opf',
-    buildPackageDocument(uuid, bookTitle, modifiedAt, manifestItems, ['toc-page', 'content']),
+    buildPackageDocument(
+      uuid,
+      bookTitle,
+      creator,
+      modifiedAt,
+      manifestItems,
+      spineItemRefs,
+    ),
   );
 
-  epubFolder.file('toc.xhtml', buildTocDocument(bookTitle, tree));
+  if (includeTableOfContents) {
+    epubFolder.file('toc.xhtml', buildTocDocument(bookTitle, tree));
+  }
+
   epubFolder.file('content.xhtml', buildContentDocument(bookTitle, tree));
   epubFolder.file('nav.xhtml', buildNavDocument(tree));
-  epubFolder.file('toc.ncx', buildNcxDocument(uuid, bookTitle, tree));
+  epubFolder.file('toc.ncx', buildNcxDocument(uuid, bookTitle, creator, tree));
   epubFolder.file('book.css', buildStylesheet(book, fontAssets));
 
   if (coverAsset) {
