@@ -1,4 +1,4 @@
-import type { BookFont, BookStructure } from '../types/book';
+import type { BookStructure } from '../types/book';
 
 export const FONT_FILE_ACCEPT =
   '.woff2,.woff,.ttf,.otf,font/woff2,font/woff,font/ttf,font/otf,application/font-woff,application/font-sfnt';
@@ -116,32 +116,89 @@ export function quoteCssString(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
-export function getActiveBookFonts(book: BookStructure): {
-  bodyFont: BookFont | null;
-  headingFont: BookFont | null;
-} {
-  const fonts = book.fonts ?? [];
-  const bodyFont =
-    fonts.find((font) => font.id === book.bodyFontId) ?? fonts[0] ?? null;
-  const headingFont =
-    fonts.find((font) => font.id === book.headingFontId) ?? bodyFont;
+const GENERIC_FONT_FAMILIES = new Set([
+  'monospace',
+  'serif',
+  'sans-serif',
+  'cursive',
+  'fantasy',
+  'system-ui',
+]);
 
-  return { bodyFont, headingFont };
+export interface BuiltinBookFont {
+  id: string;
+  name: string;
 }
 
-export function getPreviewFontFamilies(book: BookStructure): {
-  bodyFamily: string | null;
-  headingFamily: string | null;
-} {
-  const { bodyFont, headingFont } = getActiveBookFonts(book);
+export const DEFAULT_BOOK_FONTS: readonly BuiltinBookFont[] = [
+  { id: 'builtin:monospace', name: 'monospace' },
+  { id: 'builtin:serif', name: 'serif' },
+  { id: 'builtin:sans-serif', name: 'sans-serif' },
+  { id: 'builtin:cursive', name: 'cursive' },
+  { id: 'builtin:fantasy', name: 'fantasy' },
+  { id: 'builtin:system-ui', name: 'system-ui' },
+];
 
-  if (!bodyFont) {
-    return { bodyFamily: null, headingFamily: null };
+export const DEFAULT_BODY_FONT_ID = DEFAULT_BOOK_FONTS[0].id;
+
+export function formatFontFamilyList(names: readonly string[]): string {
+  return names
+    .map((name) => (GENERIC_FONT_FAMILIES.has(name) ? name : quoteCssString(name)))
+    .join(', ');
+}
+
+export const DEFAULT_BOOK_FONT_FAMILY = formatFontFamilyList(
+  DEFAULT_BOOK_FONTS.map((font) => font.name),
+);
+
+export function isBuiltinBookFontId(fontId: string | null | undefined): boolean {
+  return DEFAULT_BOOK_FONTS.some((font) => font.id === fontId);
+}
+
+export function fontCssFamily(name: string): string {
+  if (GENERIC_FONT_FAMILIES.has(name)) {
+    return name;
   }
 
-  const bodyFamily = `${quoteCssString(bodyFont.name)}, Georgia, "Times New Roman", serif`;
-  const headingFamily = headingFont
-    ? `${quoteCssString(headingFont.name)}, ${bodyFamily}`
+  return `${quoteCssString(name)}, monospace`;
+}
+
+function resolveSelectedFontFamily(
+  book: BookStructure,
+  fontId: string | null,
+  includeCustomFonts: boolean,
+): string {
+  const builtinFont = DEFAULT_BOOK_FONTS.find((font) => font.id === fontId);
+
+  if (builtinFont) {
+    return fontCssFamily(builtinFont.name);
+  }
+
+  const uploadedFont = fontId
+    ? (book.fonts ?? []).find((font) => font.id === fontId)
+    : undefined;
+
+  if (uploadedFont && includeCustomFonts) {
+    return `${quoteCssString(uploadedFont.name)}, monospace`;
+  }
+
+  return fontCssFamily(DEFAULT_BOOK_FONTS[0].name);
+}
+
+export function getPreviewFontFamilies(
+  book: BookStructure,
+  includeCustomFonts = true,
+): {
+  bodyFamily: string;
+  headingFamily: string;
+} {
+  const bodyFamily = resolveSelectedFontFamily(
+    book,
+    book.bodyFontId,
+    includeCustomFonts,
+  );
+  const headingFamily = book.headingFontId
+    ? resolveSelectedFontFamily(book, book.headingFontId, includeCustomFonts)
     : bodyFamily;
 
   return { bodyFamily, headingFamily };

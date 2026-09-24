@@ -6,9 +6,13 @@ import {
   generateEpub,
   type EpubExportOptions,
 } from '../utils/epubGenerator';
-import { generateFb2 } from '../utils/fb2Generator';
+import {
+  generateFb2,
+  type Fb2ExportOptions,
+} from '../utils/fb2Generator';
 import { BookMeta } from './BookMeta';
 import { EpubExportModal } from './EpubExportModal';
+import { Fb2ExportModal } from './Fb2ExportModal';
 import { FileTree } from './FileTree';
 
 type ThemeName = 'paper' | 'forest' | 'sunset';
@@ -76,10 +80,12 @@ export function LeftPanel({
     null,
   );
   const [isEpubSettingsOpen, setIsEpubSettingsOpen] = useState(false);
+  const [isFb2SettingsOpen, setIsFb2SettingsOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const createMenuRef = useRef<HTMLDivElement>(null);
   const isGenerating = generatingFormat !== null;
   const hasFonts = (book.fonts ?? []).length > 0;
+  const hasCover = Boolean(book.image);
 
   useEffect(() => {
     if (!isCreateMenuOpen) {
@@ -146,13 +152,14 @@ export function LeftPanel({
     }
   };
 
-  const handleGenerateFb2 = async () => {
+  const handleGenerateFb2 = async (options: Required<Fb2ExportOptions>) => {
     setGeneratingFormat('fb2');
     setStatus(null);
     setStatusType(null);
 
     try {
-      await generateFb2(book);
+      await generateFb2(book, options);
+      setIsFb2SettingsOpen(false);
       setStatus('FB2 download started.');
       setStatusType('success');
     } catch (error) {
@@ -319,7 +326,9 @@ export function LeftPanel({
                   role="menuitem"
                   onClick={() => {
                     setIsCreateMenuOpen(false);
-                    void handleGenerateFb2();
+                    setStatus(null);
+                    setStatusType(null);
+                    setIsFb2SettingsOpen(true);
                   }}
                 >
                   FB2
@@ -334,13 +343,30 @@ export function LeftPanel({
         isOpen={isEpubSettingsOpen}
         hasFonts={hasFonts}
         isGenerating={generatingFormat === 'epub'}
-        errorMessage={statusType === 'error' ? status : null}
+        errorMessage={
+          isEpubSettingsOpen && statusType === 'error' ? status : null
+        }
         onClose={() => {
           if (generatingFormat !== 'epub') {
             setIsEpubSettingsOpen(false);
           }
         }}
         onExport={handleGenerateEpub}
+      />
+
+      <Fb2ExportModal
+        isOpen={isFb2SettingsOpen}
+        hasCover={hasCover}
+        isGenerating={generatingFormat === 'fb2'}
+        errorMessage={
+          isFb2SettingsOpen && statusType === 'error' ? status : null
+        }
+        onClose={() => {
+          if (generatingFormat !== 'fb2') {
+            setIsFb2SettingsOpen(false);
+          }
+        }}
+        onExport={handleGenerateFb2}
       />
     </aside>
   );

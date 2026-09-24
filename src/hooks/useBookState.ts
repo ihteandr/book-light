@@ -19,6 +19,7 @@ import {
 } from '../utils/bookTree';
 import {
   fontFamilyFromFileName,
+  isBuiltinBookFontId,
   isSupportedFontFile,
   uniqueFontFamilyName,
 } from '../utils/bookFonts';
@@ -245,7 +246,6 @@ export function useBookState(): BookState {
           return {
             ...current,
             fonts: nextFonts,
-            bodyFontId: current.bodyFontId ?? nextFonts[0]?.id ?? null,
           };
         });
       })();
@@ -263,11 +263,15 @@ export function useBookState(): BookState {
           ...current,
           fonts: nextFonts,
           bodyFontId:
-            current.bodyFontId && remainingIds.has(current.bodyFontId)
+            current.bodyFontId &&
+            (isBuiltinBookFontId(current.bodyFontId) ||
+              remainingIds.has(current.bodyFontId))
               ? current.bodyFontId
-              : (nextFonts[0]?.id ?? null),
+              : null,
           headingFontId:
-            current.headingFontId && remainingIds.has(current.headingFontId)
+            current.headingFontId &&
+            (isBuiltinBookFontId(current.headingFontId) ||
+              remainingIds.has(current.headingFontId))
               ? current.headingFontId
               : null,
         };

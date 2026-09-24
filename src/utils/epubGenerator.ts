@@ -2,9 +2,10 @@ import JSZip from 'jszip';
 import MarkdownIt from 'markdown-it';
 import type { BookFile, BookFolder, BookFont, BookStructure } from '../types/book';
 import {
-  getActiveBookFonts,
+  DEFAULT_BOOK_FONT_FAMILY,
   getCssFontFormat,
   getFontMediaType,
+  getPreviewFontFamilies,
   inferFontExtension,
   quoteCssString,
 } from './bookFonts';
@@ -28,10 +29,10 @@ export const DEFAULT_EPUB_EXPORT_OPTIONS: Required<EpubExportOptions> = {
 };
 
 function buildStylesheet(book: BookStructure, fontAssets: EpubFontAsset[]): string {
-  const { bodyFont, headingFont } =
-    fontAssets.length > 0
-      ? getActiveBookFonts(book)
-      : { bodyFont: null, headingFont: null };
+  const { bodyFamily, headingFamily } = getPreviewFontFamilies(
+    book,
+    fontAssets.length > 0,
+  );
   const fontFaceRules = fontAssets
     .map(({ font, href }) => {
       const extension = inferFontExtension(font.file, font.fileName);
@@ -45,13 +46,6 @@ function buildStylesheet(book: BookStructure, fontAssets: EpubFontAsset[]): stri
 }`;
     })
     .join('\n\n');
-
-  const bodyFamily = bodyFont
-    ? `${quoteCssString(bodyFont.name)}, Georgia, "Times New Roman", serif`
-    : 'Georgia, "Times New Roman", serif';
-  const headingFamily = headingFont
-    ? `${quoteCssString(headingFont.name)}, ${bodyFamily}`
-    : bodyFamily;
 
   return `@charset "UTF-8";
 @namespace "http://www.w3.org/1999/xhtml";
@@ -96,6 +90,11 @@ h3 {
   margin-bottom: 1.2rem;
 }
 
+h3 {
+  font-size: 1rem;
+  margin-bottom: 1rem;
+}
+
 p,
 ul,
 ol,
@@ -124,7 +123,7 @@ blockquote {
 
 code,
 pre {
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: ${DEFAULT_BOOK_FONT_FAMILY};
 }
 
 code {

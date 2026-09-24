@@ -1,6 +1,12 @@
 import { useRef } from 'react';
 import type { BookStructure } from '../types/book';
-import { FONT_FILE_ACCEPT } from '../utils/bookFonts';
+import {
+  DEFAULT_BODY_FONT_ID,
+  DEFAULT_BOOK_FONTS,
+  FONT_FILE_ACCEPT,
+  fontCssFamily,
+  isBuiltinBookFontId,
+} from '../utils/bookFonts';
 
 interface BookMetaProps {
   book: BookStructure;
@@ -28,7 +34,16 @@ export function BookMeta({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fontInputRef = useRef<HTMLInputElement>(null);
   const fonts = book.fonts ?? [];
-  const bodyFontId = book.bodyFontId ?? fonts[0]?.id ?? '';
+  const bodyFontId =
+    book.bodyFontId &&
+    (isBuiltinBookFontId(book.bodyFontId) ||
+      fonts.some((font) => font.id === book.bodyFontId))
+      ? book.bodyFontId
+      : DEFAULT_BODY_FONT_ID;
+  const bodyFontName =
+    DEFAULT_BOOK_FONTS.find((font) => font.id === bodyFontId)?.name ??
+    fonts.find((font) => font.id === bodyFontId)?.name ??
+    DEFAULT_BOOK_FONTS[0].name;
 
   return (
     <div className="book-meta">
@@ -106,71 +121,97 @@ export function BookMeta({
       <div>
         <span className="label-text">Book fonts</span>
         <p className="book-fonts-hint">
-          Uploaded fonts are used in chapter preview and the exported EPUB.
+          Choose SF Mono, Fira Code, Consolas, or monospace. Uploaded fonts are
+          added to the same lists.
         </p>
 
-        {fonts.length > 0 ? (
-          <>
-            <div className="book-font-selects">
-              <label className="book-font-select-field" htmlFor="body-font">
-                <span>Body</span>
-                <select
-                  id="body-font"
-                  className="input-field"
-                  value={bodyFontId}
-                  onChange={(event) => onBodyFontChange(event.target.value || null)}
+        <div className="book-font-selects">
+          <label className="book-font-select-field" htmlFor="body-font">
+            <span>Body</span>
+            <select
+              id="body-font"
+              className="input-field"
+              style={{ fontFamily: fontCssFamily(bodyFontName) }}
+              value={bodyFontId}
+              onChange={(event) => onBodyFontChange(event.target.value || null)}
+            >
+              {DEFAULT_BOOK_FONTS.map((font) => (
+                <option
+                  key={font.id}
+                  value={font.id}
+                  style={{ fontFamily: fontCssFamily(font.name) }}
                 >
-                  {fonts.map((font) => (
-                    <option key={font.id} value={font.id}>
-                      {font.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="book-font-select-field" htmlFor="heading-font">
-                <span>Headings</span>
-                <select
-                  id="heading-font"
-                  className="input-field"
-                  value={book.headingFontId ?? ''}
-                  onChange={(event) =>
-                    onHeadingFontChange(event.target.value || null)
-                  }
-                >
-                  <option value="">Same as body</option>
-                  {fonts.map((font) => (
-                    <option key={font.id} value={font.id}>
-                      {font.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <ul className="book-fonts-list">
-              {fonts.map((font) => (
-                <li key={font.id} className="book-font-item">
-                  <div className="book-font-item-copy">
-                    <span
-                      className="book-font-item-name"
-                      style={{ fontFamily: `"${font.name}"` }}
-                    >
-                      {font.name}
-                    </span>
-                    <span className="book-font-item-file">{font.fileName}</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    onClick={() => onRemoveFont(font.id)}
-                  >
-                    Remove
-                  </button>
-                </li>
+                  {font.name}
+                </option>
               ))}
-            </ul>
-          </>
+              {fonts.map((font) => (
+                <option
+                  key={font.id}
+                  value={font.id}
+                  style={{ fontFamily: fontCssFamily(font.name) }}
+                >
+                  {font.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="book-font-select-field" htmlFor="heading-font">
+            <span>Headings</span>
+            <select
+              id="heading-font"
+              className="input-field"
+              value={book.headingFontId ?? ''}
+              onChange={(event) =>
+                onHeadingFontChange(event.target.value || null)
+              }
+            >
+              <option value="">Same as body</option>
+              {DEFAULT_BOOK_FONTS.map((font) => (
+                <option
+                  key={font.id}
+                  value={font.id}
+                  style={{ fontFamily: fontCssFamily(font.name) }}
+                >
+                  {font.name}
+                </option>
+              ))}
+              {fonts.map((font) => (
+                <option
+                  key={font.id}
+                  value={font.id}
+                  style={{ fontFamily: fontCssFamily(font.name) }}
+                >
+                  {font.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        {fonts.length > 0 ? (
+          <ul className="book-fonts-list">
+            {fonts.map((font) => (
+              <li key={font.id} className="book-font-item">
+                <div className="book-font-item-copy">
+                  <span
+                    className="book-font-item-name"
+                    style={{ fontFamily: `"${font.name}"` }}
+                  >
+                    {font.name}
+                  </span>
+                  <span className="book-font-item-file">{font.fileName}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger btn-sm"
+                  onClick={() => onRemoveFont(font.id)}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : (
           <div className="cover-placeholder">No fonts uploaded</div>
         )}

@@ -1,4 +1,5 @@
 import type { BookFile, BookFolder, BookStructure, FileLocation } from '../types/book';
+import { isBuiltinBookFontId } from './bookFonts';
 
 export function createId(): string {
   return crypto.randomUUID();
@@ -122,9 +123,13 @@ export function normalizeBookStructure(book: BookStructure): BookStructure {
       fileName: font.fileName || font.name,
     })),
     bodyFontId:
-      book.bodyFontId && fontIds.has(book.bodyFontId) ? book.bodyFontId : null,
+      book.bodyFontId &&
+      (isBuiltinBookFontId(book.bodyFontId) || fontIds.has(book.bodyFontId))
+        ? book.bodyFontId
+        : null,
     headingFontId:
-      book.headingFontId && fontIds.has(book.headingFontId)
+      book.headingFontId &&
+      (isBuiltinBookFontId(book.headingFontId) || fontIds.has(book.headingFontId))
         ? book.headingFontId
         : null,
     files: normalizedRoot.files,

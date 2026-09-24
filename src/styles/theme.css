@@ -178,7 +178,7 @@
 .markdown-preview {
   padding: var(--space-lg);
   color: var(--color-text-primary);
-  font-family: var(--book-font-body, var(--font-family-base));
+  font-family: var(--book-font-body, var(--font-family-mono));
   line-height: 1.7;
 }
 

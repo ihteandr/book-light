@@ -856,7 +856,23 @@ function downloadBlob(blob: Blob, filename: string): void {
   }, 0);
 }
 
-export async function buildFb2Xml(book: BookStructure): Promise<string> {
+export interface Fb2ExportOptions {
+  includeCover?: boolean;
+}
+
+export const DEFAULT_FB2_EXPORT_OPTIONS: Required<Fb2ExportOptions> = {
+  includeCover: true,
+};
+
+export async function buildFb2Xml(
+  book: BookStructure,
+  options: Fb2ExportOptions = {},
+): Promise<string> {
+  const { includeCover } = {
+    ...DEFAULT_FB2_EXPORT_OPTIONS,
+    ...options,
+  };
+
   if (countFiles(book.files, book.folders) === 0) {
     throw new Error('Add at least one file before generating an FB2.');
   }
@@ -877,7 +893,7 @@ export async function buildFb2Xml(book: BookStructure): Promise<string> {
 
   let coverpageXml = '';
 
-  if (book.image) {
+  if (includeCover && book.image) {
     try {
       const cover = await normalizeFb2Image(book.image);
       const coverId = addBinary(binaries, 'cover', cover);
@@ -929,8 +945,11 @@ ${sections.join('\n')}
 `;
 }
 
-export async function generateFb2(book: BookStructure): Promise<void> {
-  const xml = await buildFb2Xml(book);
+export async function generateFb2(
+  book: BookStructure,
+  options: Fb2ExportOptions = {},
+): Promise<void> {
+  const xml = await buildFb2Xml(book, options);
   const bookTitle = book.bookName.trim();
   const blob = new Blob([xml], {
     type: 'application/x-fictionbook+xml;charset=utf-8',
