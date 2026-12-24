@@ -36,6 +36,7 @@ interface LeftPanelProps {
   onHeadingFontChange: (fontId: string | null) => void;
   onSelectFile: (location: FileLocation) => void;
   onAddFile: (folderId?: string) => void;
+  onImportMarkdown: (files: File[]) => Promise<number>;
   onAddFolder: (parentFolderId?: string) => void;
   onRenameFolder: (folderId: string, name: string) => void;
   onReorderRootItems: (fromItemId: string, toItemId: string) => void;
@@ -66,6 +67,7 @@ export function LeftPanel({
   onHeadingFontChange,
   onSelectFile,
   onAddFile,
+  onImportMarkdown,
   onAddFolder,
   onRenameFolder,
   onReorderRootItems,
@@ -82,25 +84,48 @@ export function LeftPanel({
   const [isEpubSettingsOpen, setIsEpubSettingsOpen] = useState(false);
   const [isFb2SettingsOpen, setIsFb2SettingsOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
+  const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const createMenuRef = useRef<HTMLDivElement>(null);
+  const importMenuRef = useRef<HTMLDivElement>(null);
+  const markdownFilesInputRef = useRef<HTMLInputElement>(null);
+  const markdownFolderInputRef = useRef<HTMLInputElement>(null);
   const isGenerating = generatingFormat !== null;
   const hasFonts = (book.fonts ?? []).length > 0;
   const hasCover = Boolean(book.image);
 
   useEffect(() => {
-    if (!isCreateMenuOpen) {
+    const input = markdownFolderInputRef.current;
+
+    if (!input) {
+      return;
+    }
+
+    input.setAttribute('webkitdirectory', '');
+    input.setAttribute('directory', '');
+  }, []);
+
+  useEffect(() => {
+    if (!isCreateMenuOpen && !isImportMenuOpen) {
       return;
     }
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!createMenuRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+
+      if (isCreateMenuOpen && !createMenuRef.current?.contains(target)) {
         setIsCreateMenuOpen(false);
+      }
+
+      if (isImportMenuOpen && !importMenuRef.current?.contains(target)) {
+        setIsImportMenuOpen(false);
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsCreateMenuOpen(false);
+        setIsImportMenuOpen(false);
       }
     };
 
@@ -111,7 +136,43 @@ export function LeftPanel({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isCreateMenuOpen]);
+  }, [isCreateMenuOpen, isImportMenuOpen]);
+
+  const handleImportMarkdown = async (fileList: FileList | null) => {
+    const files = fileList ? Array.from(fileList) : [];
+
+    if (files.length === 0) {
+      return;
+    }
+
+    setIsImporting(true);
+    setStatus(null);
+    setStatusType(null);
+
+    try {
+      const importedCount = await onImportMarkdown(files);
+
+      if (importedCount === 0) {
+        setStatus('No Markdown files found.');
+        setStatusType('error');
+        return;
+      }
+
+      setStatus(
+        importedCount === 1
+          ? 'Imported 1 chapter.'
+          : `Imported ${importedCount} chapters.`,
+      );
+      setStatusType('success');
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to import Markdown.';
+      setStatus(message);
+      setStatusType('error');
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   const handleGenerateEpub = async (options: Required<EpubExportOptions>) => {
     setGeneratingFormat('epub');
@@ -255,6 +316,69 @@ export function LeftPanel({
           >
             + Root folder
           </button>
+          <div
+            className={`import-menu${isImportMenuOpen ? ' is-open' : ''}`}
+            ref={importMenuRef}
+          >
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={isImporting}
+              aria-haspopup="menu"
+              aria-expanded={isImportMenuOpen}
+              onClick={() => setIsImportMenuOpen((open) => !open)}
+            >
+              {isImporting ? 'Importing…' : 'Import Markdown'}
+            </button>
+            {isImportMenuOpen && (
+              <div className="import-menu-dropdown" role="menu">
+                <button
+                  type="button"
+                  className="create-book-option"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsImportMenuOpen(false);
+                    markdownFilesInputRef.current?.click();
+                  }}
+                >
+                  Markdown files
+                </button>
+                <button
+                  type="button"
+                  className="create-book-option"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsImportMenuOpen(false);
+                    markdownFolderInputRef.current?.click();
+                  }}
+                >
+                  Folder
+                </button>
+              </div>
+            )}
+          </div>
+          <input
+            ref={markdownFilesInputRef}
+            className="file-input-hidden"
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            multiple
+            onChange={(event) => {
+              void handleImportMarkdown(event.target.files);
+              event.target.value = '';
+            }}
+          />
+          <input
+            ref={markdownFolderInputRef}
+            className="file-input-hidden"
+            type="file"
+            accept=".md,.markdown,text/markdown"
+            multiple
+            onChange={(event) => {
+              void handleImportMarkdown(event.target.files);
+              event.target.value = '';
+            }}
+          />
         </div>
 
         <FileTree

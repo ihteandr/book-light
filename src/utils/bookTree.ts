@@ -468,6 +468,167 @@ export function isFileInsideFolder(
   return folderContainsFile(folder, fileId);
 }
 
+export interface MarkdownImportEntry {
+  relativePath: string;
+  content: string;
+}
+
+export interface MarkdownImportResult {
+  book: BookStructure;
+  importedCount: number;
+  firstFile: FileLocation | null;
+}
+
+function isMarkdownFileName(fileName: string): boolean {
+  return /\.(md|markdown)$/i.test(fileName);
+}
+
+function splitRelativePath(relativePath: string): string[] {
+  return relativePath
+    .replaceAll('\\', '/')
+    .split('/')
+    .map((segment) => segment.trim())
+    .filter((segment) => segment && segment !== '.' && segment !== '..');
+}
+
+function chapterTitleFromFileName(fileName: string): string {
+  const title = fileName.replace(/\.(md|markdown)$/i, '').trim();
+  return title || 'Untitled';
+}
+
+function comparePathSegments(left: string[], right: string[]): number {
+  const length = Math.max(left.length, right.length);
+
+  for (let index = 0; index < length; index += 1) {
+    const leftSegment = left[index];
+    const rightSegment = right[index];
+
+    if (leftSegment === undefined) {
+      return -1;
+    }
+
+    if (rightSegment === undefined) {
+      return 1;
+    }
+
+    const compared = leftSegment.localeCompare(rightSegment, undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+
+    if (compared !== 0) {
+      return compared;
+    }
+  }
+
+  return 0;
+}
+
+function findOrCreateFolder(
+  folders: BookFolder[],
+  files: BookFile[],
+  name: string,
+): BookFolder {
+  const existing = folders.find((folder) => folder.name === name);
+
+  if (existing) {
+    return existing;
+  }
+
+  const folder: BookFolder = {
+    ...createDefaultFolder(name),
+    order: getNextSiblingOrder(files, folders),
+  };
+  folders.push(folder);
+  return folder;
+}
+
+export function importMarkdownEntries(
+  book: BookStructure,
+  entries: MarkdownImportEntry[],
+): MarkdownImportResult {
+  const prepared = entries
+    .map((entry) => ({
+      segments: splitRelativePath(entry.relativePath),
+      content: entry.content.replace(/^\uFEFF/, ''),
+    }))
+    .filter((entry) => {
+      const fileName = entry.segments.at(-1);
+      return (
+        Boolean(fileName) &&
+        isMarkdownFileName(fileName ?? '') &&
+        entry.segments.every((segment) => !segment.startsWith('.'))
+      );
+    });
+
+  if (prepared.length === 0) {
+    return {
+      book,
+      importedCount: 0,
+      firstFile: null,
+    };
+  }
+
+  const rootName = prepared[0]?.segments[0];
+  const sharesSelectedFolder =
+    Boolean(rootName) &&
+    prepared.every(
+      (entry) => entry.segments.length > 1 && entry.segments[0] === rootName,
+    );
+
+  const normalized = prepared
+    .map((entry) => ({
+      segments: sharesSelectedFolder ? entry.segments.slice(1) : entry.segments,
+      content: entry.content,
+    }))
+    .filter((entry) => entry.segments.length > 0)
+    .sort((left, right) => comparePathSegments(left.segments, right.segments));
+
+  const nextBook = structuredClone(book);
+  let firstFile: FileLocation | null = null;
+
+  for (const entry of normalized) {
+    const fileName = entry.segments.at(-1) ?? 'Untitled.md';
+    const folderNames = entry.segments.slice(0, -1);
+    let files = nextBook.files;
+    let folders = nextBook.folders;
+    let parentFolderId: string | undefined;
+
+    for (const folderName of folderNames) {
+      const folder = findOrCreateFolder(folders, files, folderName);
+      parentFolderId = folder.id;
+      files = folder.files;
+      folders = folder.folders;
+    }
+
+    const file: BookFile = {
+      ...createDefaultFile(chapterTitleFromFileName(fileName)),
+      order: getNextSiblingOrder(files, folders),
+      content: entry.content,
+    };
+    files.push(file);
+
+    if (!firstFile) {
+      firstFile = parentFolderId
+        ? {
+            scope: 'folder',
+            folderId: parentFolderId,
+            fileId: file.id,
+          }
+        : {
+            scope: 'root',
+            fileId: file.id,
+          };
+    }
+  }
+
+  return {
+    book: normalizeBookStructure(nextBook),
+    importedCount: normalized.length,
+    firstFile,
+  };
+}
+
 export function countAllFiles(book: BookStructure): number {
   const countInFolders = (folders: BookFolder[]): number =>
     folders.reduce(

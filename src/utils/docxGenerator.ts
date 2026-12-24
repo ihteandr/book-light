@@ -1,5 +1,6 @@
 import { AlignmentType, ImageRun, PageBreak, Paragraph } from 'docx';
 import { MarkdownDocx, Packer } from 'markdown-docx';
+import type { TokenizerExtension } from 'marked';
 import type { BookFile, BookFolder, BookStructure } from '../types/book';
 import { slugify } from './slugify';
 
@@ -53,11 +54,39 @@ function headingMarkdown(level: number, title: string): string {
   return `${hashes} ${safeTitle}`;
 }
 
+const PAGE_BREAK_MARKER = '<!-- pagebreak -->';
+
+const pageBreakExtension: TokenizerExtension = {
+  name: 'pageBreak',
+  level: 'block',
+  start(src) {
+    const index = src.indexOf(PAGE_BREAK_MARKER);
+    return index === -1 ? undefined : index;
+  },
+  tokenizer(src) {
+    const match = new RegExp(`^${PAGE_BREAK_MARKER}(?:\\r?\\n)*`).exec(src);
+
+    if (!match) {
+      return undefined;
+    }
+
+    return {
+      type: 'pageBreak',
+      raw: match[0],
+    };
+  },
+};
+
+function withChapterPageBreak(markdown: string): string {
+  return `${PAGE_BREAK_MARKER}\n\n${markdown}`;
+}
+
 function buildFileMarkdown(file: BookFile, headingLevel: number): string {
   const heading = headingMarkdown(headingLevel, file.name);
   const content = file.content.trim();
+  const body = content ? `${heading}\n\n${content}` : heading;
 
-  return content ? `${heading}\n\n${content}` : heading;
+  return withChapterPageBreak(body);
 }
 
 function buildFolderMarkdown(folder: BookFolder, headingLevel: number): string {
@@ -70,7 +99,8 @@ function buildFolderMarkdown(folder: BookFolder, headingLevel: number): string {
     )
     .join('\n\n');
 
-  return children ? `${heading}\n\n${children}` : heading;
+  const body = children ? `${heading}\n\n${children}` : heading;
+  return withChapterPageBreak(body);
 }
 
 function buildBookMarkdown(book: BookStructure): string {
@@ -241,10 +271,17 @@ export async function generateDocx(book: BookStructure): Promise<void> {
   const bookTitle = book.bookName.trim();
   const markdown = buildBookMarkdown(book);
   const converter = new MarkdownDocx(markdown, {
+    extensions: [pageBreakExtension],
     document: {
       title: bookTitle,
       creator: book.creator?.trim() || 'Book Light',
     },
+  });
+
+  converter.addBlockRender('pageBreak', () => {
+    return new Paragraph({
+      children: [new PageBreak()],
+    });
   });
 
   if (book.image) {

@@ -920,6 +920,7 @@ export async function buildFb2Xml(
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <FictionBook xmlns="${FB2_NS}" xmlns:l="${XLINK_NS}">
+  <stylesheet type="text/css">body &gt; section, section section { page-break-before: always; }</stylesheet>
   <description>
     <title-info>
       <genre>${DEFAULT_GENRE}</genre>

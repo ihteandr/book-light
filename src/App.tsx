@@ -33,6 +33,7 @@ function App() {
     selectFile,
     updateSelectedFile,
     addFile,
+    importMarkdownFiles,
     addFolder,
     renameFolder,
     reorderRootItems,
@@ -142,6 +143,7 @@ function App() {
           onHeadingFontChange={setHeadingFontId}
           onSelectFile={selectFile}
           onAddFile={addFile}
+          onImportMarkdown={importMarkdownFiles}
           onAddFolder={addFolder}
           onRenameFolder={renameFolder}
           onReorderRootItems={reorderRootItems}

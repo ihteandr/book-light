@@ -90,7 +90,7 @@ h3 {
   margin-bottom: 1.2rem;
 }
 
-h3 {
+h4 {
   font-size: 1rem;
   margin-bottom: 1rem;
 }
@@ -445,52 +445,90 @@ function buildContainerXml(): string {
 </container>`;
 }
 
-function buildContentNodes(nodes: EpubTreeNode[], headingLevel: number): string {
-  return nodes
-    .map((node) => {
-      const titleTag = `h${Math.min(5, headingLevel)}`;
-
-      if (node.kind === 'file') {
-        return `  <section id="${escapeXml(node.id)}" epub:type="chapter">
-    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
-    ${node.html}
-  </section>`;
-      }
-
-      return `  <section id="${escapeXml(node.id)}" epub:type="division">
-    <${titleTag}>${escapeXml(node.title)}</${titleTag}>
-${buildContentNodes(node.children, headingLevel + 1)}
-  </section>`;
-    })
-    .join('\n');
+interface EpubContentDocument {
+  manifestId: string;
+  href: string;
+  xhtml: string;
 }
 
-function buildContentDocument(bookTitle: string, nodes: EpubTreeNode[]): string {
-  const chapterMarkup = buildContentNodes(nodes, 1);
+function buildXhtmlPage(title: string, body: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
   <head>
     <meta charset="utf-8"/>
-    <title>${escapeXml(bookTitle)}</title>
+    <title>${escapeXml(title)}</title>
     <link rel="stylesheet" type="text/css" href="book.css"/>
   </head>
   <body>
-    <section id="book-title" epub:type="bodymatter">
-      <h1>${escapeXml(bookTitle)}</h1>
-    </section>
-${chapterMarkup}
+${body}
   </body>
 </html>`;
+}
+
+function buildNodeDocument(node: EpubTreeNode, headingLevel: number): string {
+  const titleTag = `h${Math.min(5, headingLevel)}`;
+  const heading = `      <${titleTag}>${escapeXml(node.title)}</${titleTag}>`;
+
+  if (node.kind === 'file') {
+    return buildXhtmlPage(
+      node.title,
+      `    <section id="${escapeXml(node.id)}" class="chapter" epub:type="chapter">
+${heading}
+      ${node.html}
+    </section>`,
+    );
+  }
+
+  return buildXhtmlPage(
+    node.title,
+    `    <section id="${escapeXml(node.id)}" class="part" epub:type="division">
+${heading}
+    </section>`,
+  );
+}
+
+function chapterHref(node: EpubTreeNode): string {
+  return `chapter-${node.id}.xhtml`;
+}
+
+function collectContentDocuments(nodes: EpubTreeNode[], headingLevel: number): EpubContentDocument[] {
+  const documents: EpubContentDocument[] = [];
+
+  const walk = (entries: EpubTreeNode[], level: number) => {
+    for (const node of entries) {
+      documents.push({
+        manifestId: `chapter-${documents.length + 1}`,
+        href: chapterHref(node),
+        xhtml: buildNodeDocument(node, level),
+      });
+
+      if (node.kind === 'folder') {
+        walk(node.children, level + 1);
+      }
+    }
+  };
+
+  walk(nodes, headingLevel);
+  return documents;
+}
+
+function buildTitleDocument(bookTitle: string): string {
+  return buildXhtmlPage(
+    bookTitle,
+    `    <section id="book-title" epub:type="titlepage">
+      <h1>${escapeXml(bookTitle)}</h1>
+    </section>`,
+  );
 }
 
 function buildNavItems(nodes: EpubTreeNode[]): string {
   return nodes
     .map((node) => {
       if (node.kind === 'file') {
-        return `        <li><a href="content.xhtml#${escapeXml(node.id)}">${escapeXml(node.title)}</a></li>`;
+        return `        <li><a href="${escapeXml(chapterHref(node))}">${escapeXml(node.title)}</a></li>`;
       }
 
-      return `        <li><a href="content.xhtml#${escapeXml(node.id)}">${escapeXml(node.title)}</a>
+      return `        <li><a href="${escapeXml(chapterHref(node))}">${escapeXml(node.title)}</a>
           <ol>
 ${buildNavItems(node.children)}
           </ol>
@@ -555,7 +593,7 @@ function buildNcxNavPoints(nodes: EpubTreeNode[], counter: { value: number }): s
       <navLabel>
         <text>${escapeXml(node.title)}</text>
       </navLabel>
-      <content src="content.xhtml#${escapeXml(node.id)}"/>${childNavPoints ? `\n${childNavPoints}` : ''}
+      <content src="${escapeXml(chapterHref(node))}"/>${childNavPoints ? `\n${childNavPoints}` : ''}
     </navPoint>`;
     })
     .join('\n');
@@ -770,12 +808,19 @@ export async function generateEpub(
     });
   }
 
+  const contentDocuments = collectContentDocuments(tree, 1);
+
   manifestItems.push(
     {
-      id: 'content',
-      href: 'content.xhtml',
+      id: 'book-title',
+      href: 'title.xhtml',
       mediaType: 'application/xhtml+xml',
     },
+    ...contentDocuments.map((document) => ({
+      id: document.manifestId,
+      href: document.href,
+      mediaType: 'application/xhtml+xml',
+    })),
     {
       id: 'nav',
       href: 'nav.xhtml',
@@ -828,9 +873,11 @@ export async function generateEpub(
     throw new Error('Failed to create EPUB archive structure.');
   }
 
-  const spineItemRefs = includeTableOfContents
-    ? ['toc-page', 'content']
-    : ['content'];
+  const spineItemRefs = [
+    ...(includeTableOfContents ? ['toc-page'] : []),
+    'book-title',
+    ...contentDocuments.map((document) => document.manifestId),
+  ];
 
   epubFolder.file(
     'content.opf',
@@ -848,7 +895,10 @@ export async function generateEpub(
     epubFolder.file('toc.xhtml', buildTocDocument(bookTitle, tree));
   }
 
-  epubFolder.file('content.xhtml', buildContentDocument(bookTitle, tree));
+  epubFolder.file('title.xhtml', buildTitleDocument(bookTitle));
+  contentDocuments.forEach((document) => {
+    epubFolder.file(document.href, document.xhtml);
+  });
   epubFolder.file('nav.xhtml', buildNavDocument(tree));
   epubFolder.file('toc.ncx', buildNcxDocument(uuid, bookTitle, creator, tree));
   epubFolder.file('book.css', buildStylesheet(book, fontAssets));

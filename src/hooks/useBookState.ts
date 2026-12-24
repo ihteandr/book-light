@@ -13,6 +13,7 @@ import {
   isFileInsideFolder,
   normalizeBookStructure,
   reorderFolderItemsInBook,
+  importMarkdownEntries,
   reorderRootItemsInBook,
   updateFolderInBook,
   updateFileInBook,
@@ -49,6 +50,7 @@ export interface BookState {
   selectFile: (location: FileLocation | null) => void;
   updateSelectedFile: (updates: { name?: string; content?: string }) => void;
   addFile: (folderId?: string) => void;
+  importMarkdownFiles: (files: File[]) => Promise<number>;
   addFolder: (parentFolderId?: string) => void;
   renameFolder: (folderId: string, name: string) => void;
   reorderRootItems: (fromItemId: string, toItemId: string) => void;
@@ -347,6 +349,33 @@ export function useBookState(): BookState {
     [updateActiveBook],
   );
 
+  const importMarkdownFiles = useCallback(
+    async (files: File[]) => {
+      const entries = await Promise.all(
+        files.map(async (file) => ({
+          relativePath: file.webkitRelativePath || file.name,
+          content: await file.text(),
+        })),
+      );
+
+      let importedCount = 0;
+
+      updateActiveBook((current) => {
+        const result = importMarkdownEntries(current, entries);
+        importedCount = result.importedCount;
+
+        if (result.firstFile) {
+          setSelectedFile(result.firstFile);
+        }
+
+        return result.importedCount > 0 ? result.book : current;
+      });
+
+      return importedCount;
+    },
+    [updateActiveBook],
+  );
+
   const addFolder = useCallback(
     (parentFolderId?: string) => {
       updateActiveBook((current) =>
@@ -447,6 +476,7 @@ export function useBookState(): BookState {
       selectFile,
       updateSelectedFile,
       addFile,
+      importMarkdownFiles,
       addFolder,
       renameFolder,
       reorderRootItems,
@@ -472,6 +502,7 @@ export function useBookState(): BookState {
       selectFile,
       updateSelectedFile,
       addFile,
+      importMarkdownFiles,
       addFolder,
       renameFolder,
       reorderRootItems,
