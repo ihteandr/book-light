@@ -135,10 +135,7 @@ img {
 }
 
 .panel-header-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-md);
+  width: 100%;
 }
 
 .theme-switcher {
@@ -677,6 +674,10 @@ img {
 
 @media (max-width: 900px) {
   .panel-header-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-md);
     flex-direction: column;
   }
 
