@@ -454,6 +454,14 @@ export function deleteFolderInBook(
   };
 }
 
+export function resetAllFilesInBook(book: BookStructure): BookStructure {
+  return {
+    ...book,
+    files: [],
+    folders: [],
+  };
+}
+
 export function isFileInsideFolder(
   book: BookStructure,
   folderId: string,

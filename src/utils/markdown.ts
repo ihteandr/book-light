@@ -14,7 +14,6 @@ renderer.image = ({ href, title, text }) => {
   const src = href ?? '';
   const alt = text ?? '';
   const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-  const caption = alt ? `<figcaption>${escapeHtml(alt)}</figcaption>` : '';
 
   return `<figure class="markdown-figure"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${titleAttr} /></figure>`;
 };

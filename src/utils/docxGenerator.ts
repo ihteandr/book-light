@@ -271,6 +271,7 @@ export async function generateDocx(book: BookStructure): Promise<void> {
   const bookTitle = book.bookName.trim();
   const markdown = buildBookMarkdown(book);
   const converter = new MarkdownDocx(markdown, {
+    //@ts-ignore
     extensions: [pageBreakExtension],
     document: {
       title: bookTitle,

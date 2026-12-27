@@ -40,6 +40,7 @@ function App() {
     reorderFolderItems,
     deleteSelectedFile,
     deleteFolder,
+    resetAllFiles,
   } = useBookState();
 
   const selectedFileData = useMemo(
@@ -149,6 +150,7 @@ function App() {
           onReorderRootItems={reorderRootItems}
           onReorderFolderItems={reorderFolderItems}
           onDeleteFolder={deleteFolder}
+          onResetAllFiles={resetAllFiles}
         />
         <RightPanel
           file={selectedFileData}

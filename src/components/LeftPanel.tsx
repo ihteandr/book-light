@@ -14,6 +14,7 @@ import { BookMeta } from './BookMeta';
 import { EpubExportModal } from './EpubExportModal';
 import { Fb2ExportModal } from './Fb2ExportModal';
 import { FileTree } from './FileTree';
+import { ResetFilesModal } from './ResetFilesModal';
 
 type ThemeName = 'paper' | 'forest' | 'sunset';
 
@@ -46,6 +47,7 @@ interface LeftPanelProps {
     toItemId: string,
   ) => void;
   onDeleteFolder: (folderId: string) => void;
+  onResetAllFiles: () => void;
 }
 
 export function LeftPanel({
@@ -73,6 +75,7 @@ export function LeftPanel({
   onReorderRootItems,
   onReorderFolderItems,
   onDeleteFolder,
+  onResetAllFiles,
 }: LeftPanelProps) {
   const [status, setStatus] = useState<string | null>(null);
   const [generatingFormat, setGeneratingFormat] = useState<
@@ -85,6 +88,7 @@ export function LeftPanel({
   const [isFb2SettingsOpen, setIsFb2SettingsOpen] = useState(false);
   const [isCreateMenuOpen, setIsCreateMenuOpen] = useState(false);
   const [isImportMenuOpen, setIsImportMenuOpen] = useState(false);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const createMenuRef = useRef<HTMLDivElement>(null);
   const importMenuRef = useRef<HTMLDivElement>(null);
@@ -379,6 +383,14 @@ export function LeftPanel({
               event.target.value = '';
             }}
           />
+          <button
+            type="button"
+            className="btn btn-danger btn-sm"
+            disabled={fileCount === 0}
+            onClick={() => setIsResetModalOpen(true)}
+          >
+            Reset files
+          </button>
         </div>
 
         <FileTree
@@ -491,6 +503,17 @@ export function LeftPanel({
           }
         }}
         onExport={handleGenerateFb2}
+      />
+
+      <ResetFilesModal
+        isOpen={isResetModalOpen}
+        fileCount={fileCount}
+        onClose={() => setIsResetModalOpen(false)}
+        onConfirm={() => {
+          onResetAllFiles();
+          setStatus('All files removed.');
+          setStatusType('success');
+        }}
       />
     </aside>
   );

@@ -13,6 +13,7 @@ import {
   isFileInsideFolder,
   normalizeBookStructure,
   reorderFolderItemsInBook,
+  resetAllFilesInBook,
   importMarkdownEntries,
   reorderRootItemsInBook,
   updateFolderInBook,
@@ -61,6 +62,7 @@ export interface BookState {
   ) => void;
   deleteSelectedFile: () => void;
   deleteFolder: (folderId: string) => void;
+  resetAllFiles: () => void;
 }
 
 export function useBookState(): BookState {
@@ -457,6 +459,11 @@ export function useBookState(): BookState {
     [book, updateActiveBook],
   );
 
+  const resetAllFiles = useCallback(() => {
+    updateActiveBook((current) => resetAllFilesInBook(current));
+    setSelectedFile(null);
+  }, [updateActiveBook]);
+
   return useMemo(
     () => ({
       books,
@@ -483,6 +490,7 @@ export function useBookState(): BookState {
       reorderFolderItems,
       deleteSelectedFile,
       deleteFolder,
+      resetAllFiles,
     }),
     [
       books,
@@ -509,6 +517,7 @@ export function useBookState(): BookState {
       reorderFolderItems,
       deleteSelectedFile,
       deleteFolder,
+      resetAllFiles,
     ],
   );
 }
