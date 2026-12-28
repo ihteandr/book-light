@@ -11,8 +11,8 @@ import {
   type Fb2ExportOptions,
 } from '../utils/fb2Generator';
 import { BookMeta } from './BookMeta';
-import { EpubExportModal } from './EpubExportModal';
-import { Fb2ExportModal } from './Fb2ExportModal';
+import { EpubSettingsModal } from './EpubSettingsModal';
+import { Fb2SettingsModal } from './Fb2SettingsModal';
 import { FileTree } from './FileTree';
 import { ResetFilesModal } from './ResetFilesModal';
 
@@ -475,7 +475,7 @@ export function LeftPanel({
         </div>
       </footer>
 
-      <EpubExportModal
+      <EpubSettingsModal
         isOpen={isEpubSettingsOpen}
         hasFonts={hasFonts}
         isGenerating={generatingFormat === 'epub'}
@@ -490,7 +490,7 @@ export function LeftPanel({
         onExport={handleGenerateEpub}
       />
 
-      <Fb2ExportModal
+      <Fb2SettingsModal
         isOpen={isFb2SettingsOpen}
         hasCover={hasCover}
         isGenerating={generatingFormat === 'fb2'}

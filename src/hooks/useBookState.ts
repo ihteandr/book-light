@@ -40,6 +40,8 @@ export interface BookState {
   imagePreviewUrl: string | null;
   selectedFile: FileLocation | null;
   createBook: () => void;
+  importBooks: (incomingBooks: BookStructure[]) => void;
+  deleteBook: (index: number) => void;
   selectBook: (index: number) => void;
   setBookName: (name: string) => void;
   setCreator: (creator: string) => void;
@@ -182,6 +184,44 @@ export function useBookState(): BookState {
     });
     setSelectedFile(null);
   }, []);
+
+  const importBooks = useCallback((incomingBooks: BookStructure[]) => {
+    if (incomingBooks.length === 0) {
+      return;
+    }
+
+    setBooks((currentBooks) => [
+      ...currentBooks,
+      ...incomingBooks.map((entry) => normalizeBookStructure(entry)),
+    ]);
+  }, []);
+
+  const deleteBook = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= books.length) {
+        return;
+      }
+
+      const remainingBooks = books.filter(
+        (_, bookIndex) => bookIndex !== index,
+      );
+      const nextBooks =
+        remainingBooks.length > 0 ? remainingBooks : [createEmptyBook()];
+
+      let nextActiveBookIndex = activeBookIndex;
+
+      if (activeBookIndex === index) {
+        nextActiveBookIndex = Math.min(index, nextBooks.length - 1);
+      } else if (activeBookIndex > index) {
+        nextActiveBookIndex = activeBookIndex - 1;
+      }
+
+      setBooks(nextBooks);
+      setActiveBookIndex(Math.min(nextActiveBookIndex, nextBooks.length - 1));
+      setSelectedFile(null);
+    },
+    [activeBookIndex, books],
+  );
 
   const selectBook = useCallback(
     (index: number) => {
@@ -472,6 +512,8 @@ export function useBookState(): BookState {
       imagePreviewUrl,
       selectedFile,
       createBook,
+      importBooks,
+      deleteBook,
       selectBook,
       setBookName,
       setCreator,
@@ -499,6 +541,8 @@ export function useBookState(): BookState {
       imagePreviewUrl,
       selectedFile,
       createBook,
+      importBooks,
+      deleteBook,
       selectBook,
       setBookName,
       setCreator,

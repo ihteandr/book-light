@@ -1,27 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { EpubExportOptions } from '../utils/epubGenerator';
+import type { Fb2ExportOptions } from '../utils/fb2Generator';
 
-interface EpubExportModalProps {
+interface Fb2SettingsModalProps {
   isOpen: boolean;
-  hasFonts: boolean;
+  hasCover: boolean;
   isGenerating: boolean;
   errorMessage: string | null;
   onClose: () => void;
-  onExport: (options: Required<EpubExportOptions>) => void;
+  onExport: (options: Required<Fb2ExportOptions>) => void;
 }
 
-export function EpubExportModal({
+export function Fb2SettingsModal({
   isOpen,
-  hasFonts,
+  hasCover,
   isGenerating,
   errorMessage,
   onClose,
   onExport,
-}: EpubExportModalProps) {
+}: Fb2SettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const [includeTableOfContents, setIncludeTableOfContents] = useState(true);
-  const [includeFonts, setIncludeFonts] = useState(true);
+  const [includeCover, setIncludeCover] = useState(true);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -44,17 +43,16 @@ export function EpubExportModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (isOpen && !hasFonts) {
-      setIncludeFonts(false);
+    if (isOpen && !hasCover) {
+      setIncludeCover(false);
     }
-  }, [hasFonts, isOpen]);
+  }, [hasCover, isOpen]);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     onExport({
-      includeTableOfContents,
-      includeFonts: includeFonts && hasFonts,
+      includeCover: includeCover && hasCover,
     });
   };
 
@@ -82,7 +80,7 @@ export function EpubExportModal({
     <dialog
       ref={dialogRef}
       className="export-modal"
-      aria-labelledby="epub-export-title"
+      aria-labelledby="fb2-export-title"
       onClose={handleCancel}
       onCancel={(event) => {
         if (isGenerating) {
@@ -96,49 +94,30 @@ export function EpubExportModal({
     >
       <form className="export-modal-form" onSubmit={handleSubmit}>
         <header className="export-modal-header">
-          <h2 id="epub-export-title" className="export-modal-title">
-            EPUB export settings
+          <h2 id="fb2-export-title" className="export-modal-title">
+            FB2 export settings
           </h2>
           <p className="export-modal-subtitle">
-            Choose what to include in the generated EPUB file.
+            Choose what to include in the generated FB2 file.
           </p>
         </header>
 
         <div className="export-modal-body">
-          <label className="export-modal-option">
-            <input
-              type="checkbox"
-              checked={includeTableOfContents}
-              disabled={isGenerating}
-              onChange={(event) =>
-                setIncludeTableOfContents(event.target.checked)
-              }
-            />
-            <span className="export-modal-option-copy">
-              <span className="export-modal-option-title">
-                Create table of contents
-              </span>
-              <span className="export-modal-option-hint">
-                Adds a Contents page at the start of the book.
-              </span>
-            </span>
-          </label>
-
           <label
-            className={`export-modal-option${hasFonts ? '' : ' is-disabled'}`}
+            className={`export-modal-option${hasCover ? '' : ' is-disabled'}`}
           >
             <input
               type="checkbox"
-              checked={includeFonts && hasFonts}
-              disabled={isGenerating || !hasFonts}
-              onChange={(event) => setIncludeFonts(event.target.checked)}
+              checked={includeCover && hasCover}
+              disabled={isGenerating || !hasCover}
+              onChange={(event) => setIncludeCover(event.target.checked)}
             />
             <span className="export-modal-option-copy">
-              <span className="export-modal-option-title">Use book fonts</span>
+              <span className="export-modal-option-title">Include cover</span>
               <span className="export-modal-option-hint">
-                {hasFonts
-                  ? 'Embeds uploaded fonts so the EPUB matches the preview.'
-                  : 'Upload fonts in book settings to include them in the EPUB.'}
+                {hasCover
+                  ? 'Embeds the book cover image in the FB2 file.'
+                  : 'Upload a cover in book settings to include it in the FB2.'}
               </span>
             </span>
           </label>
@@ -162,7 +141,7 @@ export function EpubExportModal({
             className="btn btn-primary"
             disabled={isGenerating}
           >
-            {isGenerating ? 'Generating…' : 'Create EPUB'}
+            {isGenerating ? 'Generating…' : 'Create FB2'}
           </button>
         </footer>
       </form>
